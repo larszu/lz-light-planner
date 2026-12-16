@@ -94,7 +94,7 @@ const ProjectDialog: React.FC<Props> = ({ mode, currentMeta, onSave, onLoad, onD
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('dlg.proj.namePh', 'My lighting plan')} />
             </label>
             <label>{t('dlg.proj.number', 'Project no.')}
-              <input value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="P2026-042" />
+              <input value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="2026_042" />
             </label>
             <label>{t('dlg.proj.author', 'Author')}
               <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={t('dlg.proj.authorPh', 'Name')} />

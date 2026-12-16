@@ -43,6 +43,14 @@ try {
   marker(sub, JSON.stringify({ nummer: 'quatsch' }));
   assert.equal(findeProjektNummer(path.join(sub, 'p.json')), 'P2026-007');
 
+  // Neues Format 2026_003 und S2026_003, Altformat P2026-003 weiter erkannt.
+  for (const n of ['2026_003', 'S2026_003', 'P2026-003', 'S2026-003']) {
+    marker(sub, JSON.stringify({ nummer: n }));
+    assert.equal(findeProjektNummer(path.join(sub, 'p.json')), n);
+  }
+  marker(sub, JSON.stringify({ nummer: 'P2026_003' }));
+  assert.equal(findeProjektNummer(path.join(sub, 'p.json')), 'P2026-007');
+
   // Eintragen ja, ueberschreiben nie.
   const f = path.join(root, 'p.lightplan.json');
   assert.equal(mitProjektNummer({ meta: { name: 'x' } }, f).meta.projectNumber, 'P2026-007');

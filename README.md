@@ -133,7 +133,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 
 ### 💾 Save / open · export
 - One project file with everything in it — fixtures, trusses, and the calibrated building plan — in local storage, no cloud
-- **Central project number.** In the desktop app, a project file that lies in a folder (or below one) with a `.lzm-projekt.json` marker gets the number in it (`P2026-NNN`) as *Project no.* when you open or save it. It shows before the project name in the header and in the plot title block. An existing entry is never overwritten, and no network is needed; in the browser the field is typed in by hand (*Save project*).
+- **Central project number.** In the desktop app, a project file that lies in a folder (or below one) with a `.lzm-projekt.json` marker gets the number in it (`2026_NNN`; the old `P2026-NNN` is still read) as *Project no.* when you open or save it. It shows before the project name in the header and in the plot title block. An existing entry is never overwritten, and no network is needed; in the browser the field is typed in by hand (*Save project*).
 - File menu with undo / redo, and export of the current view as PNG, JPG or PDF
 - **Print the light plot as PDF on a real sheet** — A4 to A0+, portrait or landscape, margin, optional title block with legend and scale bar. The plan is placed centred and never distorted, so the scale bar on it stays true. "Original" keeps the old behaviour: the page is as large as the drawing.
 - Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table)

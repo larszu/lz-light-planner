@@ -1,4 +1,4 @@
-// Zentrale Projektnummer (`P2026-NNN`) im Projekt-Titel.
+// Zentrale Projektnummer (`2026_NNN`) im Projekt-Titel.
 //
 // Die Nummer steht in `meta.projectNumber` — von Hand eingetragen oder vom
 // Desktop-Hauptprozess aus `.lzm-projekt.json` uebernommen (electron/
