@@ -232,6 +232,7 @@ unlisted file.
 ## 📚 Documentation
 
 - [`INTEGRATION.md`](INTEGRATION.md) — how the lighting planner is structured
+- [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — Wissensstand: Entscheidungen, Verifikation, offene Punkte (aus Issues, PRs, Doku)
   for embedding in a host app (Cable-Planner), and exactly what is done versus
   what remains.
 
