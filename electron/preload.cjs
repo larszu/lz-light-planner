@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('lightPlannerSecrets', {
   clearDeviceLibraryToken: () => ipcRenderer.invoke('device-library-token:clear'),
 });
 
+contextBridge.exposeInMainWorld('lightPlannerFiles', {
+  open: () => ipcRenderer.invoke('project-file:open'),
+  save: (json, suggestedName) => ipcRenderer.invoke('project-file:save', String(json), String(suggestedName)),
+});
+
 contextBridge.exposeInMainWorld('lightPlannerDmx', {
   interfaces: () => ipcRenderer.invoke('dmx-in:interfaces'),
   start: (opts) => ipcRenderer.invoke('dmx-in:start', opts),

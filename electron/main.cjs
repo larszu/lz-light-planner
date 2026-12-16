@@ -1,8 +1,9 @@
-const { app, BrowserWindow, shell, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, safeStorage, dialog } = require('electron');
 const path = require('path');
 const dgram = require('dgram');
 const os = require('os');
 const fs = require('fs');
+const { textMitProjektNummer } = require('./lzmProjektMarker.cjs');
 
 // Electron leitet userData aus dem productName ab. Seit der Umbenennung in
 // „LZ Light Planner" laege das Token der Geraetebibliothek und der
@@ -121,6 +122,40 @@ function joinGroups(universes, iface) {
   }
   return errors;
 }
+
+// ── Projektdateien mit Pfad ────────────────────────────────────────────────
+// Die File System Access API verraet den Pfad einer Datei nicht; ohne Pfad laesst
+// sich der Marker `.lzm-projekt.json` (zentrale Projektnummer) nicht aufwaerts
+// suchen. Darum laufen Oeffnen und Speichern der Projektdateien hier ueber den
+// Hauptprozess. Der Renderer bekommt nur Name und Text, nie einen Pfad.
+const PROJECT_FILTERS = {
+  '.avplan': [{ name: 'AV plan', extensions: ['avplan'] }],
+  '.json': [{ name: 'JSON', extensions: ['json'] }],
+};
+const OPEN_FILTERS = [{ name: 'JSON / AV plan', extensions: ['json', 'avplan'] }];
+const lastDir = () => app.getPath('documents');
+
+ipcMain.handle('project-file:open', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: OPEN_FILTERS, defaultPath: lastDir() });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const filePath = r.filePaths[0];
+  const text = textMitProjektNummer(await fs.promises.readFile(filePath, 'utf8'), filePath).text;
+  return { name: path.basename(filePath), text };
+});
+
+ipcMain.handle('project-file:save', async (event, json, suggestedName) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const name = path.basename(String(suggestedName || 'project.json'));
+  const r = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(lastDir(), name),
+    filters: PROJECT_FILTERS[/\.avplan$/i.test(name) ? '.avplan' : '.json'],
+  });
+  if (r.canceled || !r.filePath) return null;
+  const m = textMitProjektNummer(String(json), r.filePath);
+  await fs.promises.writeFile(r.filePath, m.text, 'utf8');
+  return { name: path.basename(r.filePath), projectNumber: m.projectNumber };
+});
 
 ipcMain.handle('dmx-in:interfaces', () => ipv4Interfaces());
 

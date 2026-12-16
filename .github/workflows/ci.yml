@@ -395,6 +395,11 @@ jobs:
       - name: Der Lager-Import zeigt vorher, was er tut
         run: npm run preview:check
 
+      # Die zentrale Projektnummer (P2026-NNN) kommt aus `.lzm-projekt.json`,
+      # aufwaerts gesucht; sie wird nie ueberschrieben und braucht kein Netz.
+      - name: Projektnummer aus dem Projektmarker
+        run: npm run projektmarker:check
+
       - name: Jeder Pruef-Lauf steht auch im Workflow
         run: npm run ci:complete
       - name: Build (inkl. Type-Check)

@@ -54,6 +54,7 @@ import { canParent, moveItem } from './core/runningOrder';
 import { erfassen, type Griff } from './core/actuals';
 import { useTranslation, format } from './i18n';
 import { useDeviceLibrary } from './store/deviceLibraryStore';
+import { projectTitle } from './utils/projectNumber';
 
 export type PlanMode = 'none' | 'calibrate' | 'move';
 
@@ -1423,7 +1424,7 @@ const App: React.FC = () => {
     // Versions-Schnappschuss, mit derselben Rechnung ueber dessen Inhalt.
     const stand = versionsFor(projectId)[0];
     const stamp = stampForStand({
-      project: projectMeta?.name || 'Lichtplan',
+      project: projectTitle(projectMeta, 'Lichtplan'),
       current: planContentFingerprint({ fixtures, trusses, walls, persons, stageElements }),
       committed: stand
         ? {
@@ -1444,7 +1445,7 @@ const App: React.FC = () => {
     // Layout" — ein zweiter Titelblock daneben waere dort falsch.
     const out = wahl.titelblock
       ? composePlot(srcCanvas, planPxPerMeterRef.current, fixtures, {
-          projectName: projectMeta?.name || 'Lichtplan', author: projectMeta?.author, stamp,
+          projectName: projectTitle(projectMeta, 'Lichtplan'), author: projectMeta?.author, stamp,
         })
       : srcCanvas;
     const base = `${projectMeta?.name || 'Lichtplan'} Plan ${String(exportCounterRef.current++).padStart(3, '0')}`;
@@ -1512,7 +1513,9 @@ const App: React.FC = () => {
         : {}),
     };
     const safe = (meta.name || 'Lichtplan').replace(/[^\w.\-]+/g, '_');
-    await host.saveProjectFile(JSON.stringify(data, null, 2), `${safe}.lightplan.json`);
+    const saved = await host.saveProjectFile(JSON.stringify(data, null, 2), `${safe}.lightplan.json`);
+    // Hat der Hauptprozess die Nummer aus `.lzm-projekt.json` in die Datei geschrieben, traegt sie auch der Plan.
+    if (saved && saved.projectNumber && !meta.projectNumber?.trim()) setProjectMeta({ ...meta, projectNumber: saved.projectNumber });
   }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, host]);
 
   const handleLoadFromFile = useCallback(async () => {
@@ -1741,7 +1744,7 @@ const App: React.FC = () => {
   return (
     <div className="app">
       <TopBar
-        projectName={projectMeta?.name ?? ''}
+        projectName={projectTitle(projectMeta)}
         viewMode={viewMode}
         photoMode={photoMode}
         showHeatMap={showHeatMap}
