@@ -661,6 +661,8 @@ export type SunWeather = WetterArt;
 // ── Project save/load ──
 export interface ProjectMeta {
   name: string;
+  /** Central project number (`2026_NNN`), typed in or read from `.lzm-projekt.json`; missing in older files. */
+  projectNumber?: string;
   author: string;
   version: string;
   createdAt: string;

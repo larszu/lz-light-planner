@@ -255,6 +255,7 @@ export const de: Record<string, string> = {
   'dlg.proj.namePh': 'Mein Lichtplan',
   'dlg.proj.noAuthor': 'Kein Autor',
   'dlg.proj.notes': 'Notizen',
+  'dlg.proj.number': 'Projekt-Nr.',
   'dlg.proj.notesPh': 'Beschreibung…',
   'dlg.proj.saveDevice': 'Speichern (Gerät)',
   'dlg.proj.saveTitle': 'Projekt speichern',

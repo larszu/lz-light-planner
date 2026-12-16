@@ -38,7 +38,7 @@ export interface HostAdapter {
   exportFile(blob: Blob, suggestedName: string, accept?: Record<string, string[]>): Promise<void>;
 
   /** Persist the lighting document (JSON) — host decides where/how. */
-  saveProjectFile(json: string, suggestedName: string): Promise<void>;
+  saveProjectFile(json: string, suggestedName: string): Promise<void | { projectNumber?: string }>;
 
   /** Load a lighting document the user chooses. Null when cancelled. */
   openProjectFile(): Promise<{ name: string; text: string } | null>;

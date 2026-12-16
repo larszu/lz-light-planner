@@ -55,6 +55,7 @@ export function deleteProjectFromStorage(id: string) {
 const ProjectDialog: React.FC<Props> = ({ mode, currentMeta, onSave, onLoad, onDelete, onCancel, onSaveToFile, onLoadFromFile }) => {
   const { t, language } = useTranslation();
   const [name, setName] = useState(currentMeta?.name ?? '');
+  const [projectNumber, setProjectNumber] = useState(currentMeta?.projectNumber ?? '');
   const [author, setAuthor] = useState(currentMeta?.author ?? '');
   const [version, setVersion] = useState(currentMeta?.version ?? '1.0');
   const [notes, setNotes] = useState(currentMeta?.notes ?? '');
@@ -68,6 +69,7 @@ const ProjectDialog: React.FC<Props> = ({ mode, currentMeta, onSave, onLoad, onD
     if (!name.trim()) return;
     const meta: ProjectMeta = {
       name: name.trim(),
+      ...(projectNumber.trim() ? { projectNumber: projectNumber.trim() } : {}),
       author: author.trim(),
       version: version.trim(),
       createdAt: currentMeta?.createdAt ?? new Date().toISOString(),
@@ -90,6 +92,9 @@ const ProjectDialog: React.FC<Props> = ({ mode, currentMeta, onSave, onLoad, onD
           <div className="editor-grid">
             <label>{t('dlg.proj.name', 'Project name')}*
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('dlg.proj.namePh', 'My lighting plan')} />
+            </label>
+            <label>{t('dlg.proj.number', 'Project no.')}
+              <input value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="2026_042" />
             </label>
             <label>{t('dlg.proj.author', 'Author')}
               <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder={t('dlg.proj.authorPh', 'Name')} />
