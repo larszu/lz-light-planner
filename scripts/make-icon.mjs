@@ -1,3 +1,5 @@
+// Quelle der Icons ist larszu/lz-icons (python3 erzeugen.py); die fertigen Dateien
+// werden von dort kopiert. Dieses Skript nur als Notbehelf ohne lz-icons.
 // Rasterises the committed app icon masters, so installer, window, favicon and
 // touch icons cannot drift apart.
 //
