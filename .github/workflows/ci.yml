@@ -410,6 +410,13 @@ jobs:
       - name: Projektnummer aus dem Projektmarker
         run: npm run projektmarker:check
 
+      # Die Pruefungen holen Quelltext je Bereich (`scripts/lib/sources.mjs`).
+      # Dieser Lauf zieht in einer Kopie jede Datei um und teilt sie, baut je
+      # einen Verstoss ein und verlangt, dass das zustaendige Skript ihn
+      # meldet. Sonst liefe eine Pruefung nach dem Teilen still ins Leere.
+      - name: Die Pruefungen finden Quelltext auch nach dem Umzug
+        run: npm run sources:check
+
       - name: Jeder Pruef-Lauf steht auch im Workflow
         run: npm run ci:complete
       - name: Build (inkl. Type-Check)

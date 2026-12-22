@@ -45,11 +45,11 @@
 // erfasst, und das reicht: fuer einen Sprachwechsel muesste jemand hunderte
 // Zeilen drehen, und die tragen dann Merkmale.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { alleQuellen } from './lib/sources.mjs';
 
 const ROOT = new URL('../', import.meta.url).pathname;
-const SRC = join(ROOT, 'src');
 
 /**
  * Woerter, die es NUR im Deutschen gibt.
@@ -137,15 +137,6 @@ export function klassifiziere(roh: string): 'de' | 'en' | null {
  */
 export const fallbackMuster = () =>
   /\b(?:t|tr|translate)\(\s*(?:[A-Za-z]+\s*,\s*)?(['"])[^'"]+\1\s*,\s*(['"])((?:[^\\]|\\.)*?)\2(?=\s*[,)])/g;
-
-function alleDateien(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) alleDateien(p, out);
-    else if (/\.tsx?$/.test(p)) out.push(p);
-  }
-  return out;
-}
 
 // ── Sprachmix: sichtbarer Text, der GAR NICHT gewickelt ist (B-61/B-63) ────
 //
@@ -364,13 +355,12 @@ export const messeSprachmix = (quellsprache: string) => {
   const ziel = quellsprache === 'de' ? 'en' : 'de';
   const funde: { datei: string; text: string }[] = [];
   let gesehen = 0;
-  for (const datei of alleDateien(SRC)) {
-    const rel = relative(SRC, datei).split(sep).join('/');
+  for (const { pfad: rel, text } of alleQuellen()) {
     // Das Woerterbuch ist per Definition in der anderen Sprache, Tests sind
     // keine Oberflaeche. Eine Zahl, die niemand auf null bringen kann, liest
     // niemand.
     if (rel.includes('i18n') || rel.includes('__tests__') || rel.includes('.test.')) continue;
-    for (const roh of sichtbareTexte(readFileSync(datei, 'utf8'), datei.endsWith('.tsx'))) {
+    for (const roh of sichtbareTexte(text, rel.endsWith('.tsx'))) {
       gesehen += 1;
       if (klassifiziere(roh) === ziel) funde.push({ datei: rel, text: roh.slice(0, 100) });
     }
@@ -406,8 +396,7 @@ let en = 0;
 let unklar = 0;
 const abweichend: string[] = [];
 
-for (const datei of alleDateien(SRC)) {
-  const quelle = readFileSync(datei, 'utf8');
+for (const { pfad, text: quelle } of alleQuellen()) {
   for (const m of quelle.matchAll(fallbackMuster())) {
     const sprache = klassifiziere(m[3]);
     if (!sprache) {
@@ -417,7 +406,7 @@ for (const datei of alleDateien(SRC)) {
     if (sprache === 'de') de += 1;
     else en += 1;
     if (sprache !== erklaert) {
-      abweichend.push(`${relative(SRC, datei)}: ${m[3].slice(0, 100)}`);
+      abweichend.push(`${pfad}: ${m[3].slice(0, 100)}`);
     }
   }
 }

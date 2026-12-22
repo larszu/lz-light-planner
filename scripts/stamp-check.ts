@@ -33,7 +33,6 @@
 //     mehrfach gefunden wurde: gebaut, begruendet, unerreichbar.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   buildStamp, csvStampRow as csvStampRowVon, documentFingerprint, fingerprint,
   planContentFingerprint, stampForStand, stampLine as stampLineVon
@@ -44,6 +43,7 @@ import {
 } from '../src/core/documentTables.ts';
 import { standText as standTextVon } from '../src/utils/plotExport.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { ausschnitt, quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -227,12 +227,10 @@ console.log('OK: CSV-Fussnote hinten, aufgefuellt, und ohne Stempel zeichengleic
 
 // ── 6) Verdrahtet ──────────────────────────────────────────────────────────
 // Alles darueber kann stimmen und nie aufgerufen werden.
-const lies = (pfad: string) => readFileSync(new URL(pfad, import.meta.url), 'utf8');
-
-const dialog = lies('../src/components/ScheduleDialog.tsx');
+const dialog = quelltext('listen');
 assert.ok(
   /stampForStand\(/.test(dialog) && /versionsFor\(projectId\)/.test(dialog),
-  'ScheduleDialog baut keinen Stempel mehr aus dem juengsten Versions-Schnappschuss',
+  'Die Listen bauen keinen Stempel mehr aus dem juengsten Versions-Schnappschuss',
 );
 for (const [aufruf, blatt] of [
   ["exportTable('instrument-schedule.csv'", 'scheduleTable'],
@@ -247,18 +245,18 @@ assert.match(dialog, /tabelle\(fs, stempelText\)/, 'der Fingerabdruck haengt an 
 assert.match(dialog, /const stempelText: Translate = \(key, en\) => translate\('de', key, en\)/,
   'der Fingerabdruck wird nicht mehr aus der Fassung der bisherigen Blaetter gerechnet');
 
-const app = lies('../src/App.tsx');
+const app = quelltext('app');
 // Das schliessende `})` OHNE Semikolon, seit der Plan-Druck (#123) den Aufruf
 // in einen Bedingungsausdruck gesetzt hat: ohne Titelblock geht die
 // Zeichenflaeche unveraendert aufs Blatt. Die alte Fassung verlangte `});`
 // und wurde an einer richtigen Aenderung rot — sie mass die Zeichensetzung
 // und nicht die Zusage. Gemeint ist: im Aufruf steht `stamp`.
 assert.ok(
-  /planContentFingerprint\(/.test(app) && /stamp,?\s*\n?\s*\}, t\)/.test(app.slice(app.indexOf('composePlot('))),
-  'App.tsx reicht keinen Stempel an composePlot',
+  /planContentFingerprint\(/.test(app) && /stamp,?\s*\n?\s*\}, t\)/.test(ausschnitt('composePlot(', 'app').rest),
+  'Der Plan-Druck reicht keinen Stempel an composePlot',
 );
 
-const plot = lies('../src/utils/plotExport.ts');
+const plot = quelltext('plandruck');
 assert.ok(/stampLine\(info\.stamp, t\)/.test(plot), 'der Plan-Ausdruck zeichnet die Stempelzeile nicht');
 assert.ok(/\[t\('plot\.stand', 'Version'\), standText\(info\.stamp, t\)\]/.test(plot), 'im Titelblock fehlt die Zeile „Stand"');
 assert.ok(

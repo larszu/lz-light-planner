@@ -15,7 +15,6 @@
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
@@ -29,6 +28,7 @@ import { getBeamColorHex } from '../src/core/colorTemp.ts';
 import { zipStore } from '../src/core/mvrExport.ts';
 import { crc32 } from '../src/core/zipRead.ts';
 import type { DmxChannel, DmxMode, PlacedFixture } from '../src/types.ts';
+import { quelltext } from './lib/sources.mjs';
 
 const close = (a: number, b: number, eps = 1e-3, msg = '') =>
   assert.ok(Math.abs(a - b) <= eps, `${msg} erwartet ${b}, war ${a}`);
@@ -402,7 +402,7 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
     '--import', new URL('./register-ts-ext.mjs', import.meta.url).href,
     '--input-type=module', '--eval', `
       import { readFileSync } from 'node:fs';
-      import { gdtfFromXml } from ${JSON.stringify(new URL('../src/core/gdtf.ts', import.meta.url).href)};
+      import { gdtfFromXml } from ${JSON.stringify(import.meta.resolve('../src/core/gdtf.ts'))};
       for (const [fall, [xml]] of Object.entries(JSON.parse(readFileSync(0, 'utf8')))) {
         console.log('> ' + fall);
         try { const g = gdtfFromXml(xml); console.log('gelesen: ' + g.modes.length + ' Modi'); }
@@ -424,7 +424,7 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   assert.deepEqual(gdtfFromXml(heil, 'spot.gdtf'), gdtfFromXml(XML, 'spot.gdtf'));
   // Die Oberflaeche sagt es in der Sprache des Nutzers, bei JEDEM Lesefehler;
   // der technische Text steht nur dahinter.
-  const knopf = readFileSync(new URL('../src/components/DmxLayoutEditor.tsx', import.meta.url), 'utf8');
+  const knopf = quelltext('dmxbelegung');
   assert.match(knopf, /catch \(err\) \{\s*setMsg\(\[\s*`\$\{t\('dmx\.gdtfFail'[^\n]*\n\s*t\('dmx\.gdtfDamaged'/, 'der Lesefehler hat in der Oberflaeche keine verstaendliche Meldung');
   console.log(`✓ GDTF beschaedigt: ${Object.keys(kaputt).length} Faelle enden mit einer Meldung, keiner haengt`);
 }

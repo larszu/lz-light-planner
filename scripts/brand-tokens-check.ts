@@ -24,29 +24,18 @@
 // Was er NICHT prueft: ob die Werte gut aussehen und ob der Kontrast im
 // gerenderten Fenster reicht. Das zeigen Screenshots in beiden Modi.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { quellen, quelltext, stilrumpf } from './lib/sources.mjs';
 
-const hier = dirname(fileURLToPath(import.meta.url));
-const lies = (rel: string): string => readFileSync(resolve(hier, '..', rel), 'utf8');
-const css = lies('src/App.css');
+const css = quelltext('stile');
 
-/** Der Inhalt des ersten Blocks, der mit `kopf` beginnt (ohne Verschachtelung). */
-const block = (kopf: string): string => {
-  const i = css.indexOf(kopf);
-  assert.ok(i >= 0, `Block ${kopf} fehlt in src/App.css`);
-  const auf = css.indexOf('{', i);
-  return css.slice(auf + 1, css.indexOf('}', auf));
-};
 const token = (quelle: string, name: string): string => {
   const m = quelle.match(new RegExp(`(?:^|[\\s;{])${name.replace(/-/g, '\\-')}:\\s*([^;]+);`));
   return m ? m[1].trim() : '';
 };
 
-const DUNKEL = block(':root {');
-const HELL = block(":root[data-theme='light'] {");
-const SYSTEM_HELL = block(":root:not([data-theme='dark']) {");
+const DUNKEL = stilrumpf(':root');
+const HELL = stilrumpf(":root[data-theme='light']");
+const SYSTEM_HELL = stilrumpf(":root:not([data-theme='dark'])", '@media (prefers-color-scheme: light)');
 
 // ── 1. Die Werte des Vertrags, in BEIDEN Modi ──────────────────────────────
 //    Rolle → [Token, hell, dunkel]
@@ -91,17 +80,17 @@ assert.equal(token(DUNKEL, '--signal'), '#D6402E', 'Tally-Rot ist das Signal');
 
 // ── 3. Rot genau EINMAL: in der Definition des Signals ────────────────────
 const rot = css.match(/#D6402E/gi) ?? [];
-assert.equal(rot.length, 1, `Tally-Rot steht ${rot.length}-mal in App.css — erlaubt ist genau die Definition von --signal`);
+assert.equal(rot.length, 1, `Tally-Rot steht ${rot.length}-mal in den Stilblaettern — erlaubt ist genau die Definition von --signal`);
 
 // ── 4. Das Logo traegt nur Kit-Farben ─────────────────────────────────────
 //    Navy auf Hell, Off-White auf Dunkel, Punkt immer das Signal. Nie am
 //    UI-Akzent: der ist im Dunkeln ein helles Blau, und das Signet bekaeme
 //    einen Farbstich.
-const signet = lies('src/components/Signet.tsx');
+const signet = quelltext('signet');
 assert.match(signet, /fill: 'var\(--logo\)'/, 'Das Signet nimmt seine Farbe nicht aus --logo');
 assert.match(signet, /fill: 'var\(--signal\)'/, 'Der Punkt des Signets ist nicht das Signal');
 assert.ok(!/--accent/.test(signet), 'Das Signet haengt am UI-Akzent');
-assert.ok(lies('src/components/TopBar.tsx').includes('<Signet />'), 'Die Kopfzeile zeigt das Signet nicht');
+assert.ok(quelltext('kopfzeile').includes('<Signet />'), 'Die Kopfzeile zeigt das Signet nicht');
 
 // ── 5. Der Fokusring ist das Signal ───────────────────────────────────────
 assert.ok(css.includes('outline: 2px solid var(--signal)'), 'Fokusring fehlt');
@@ -138,13 +127,12 @@ assert.equal(roheFormen('.a { border-radius: 50%; }').length, 1, 'Prozent-Rundun
 assert.equal(roheFormen('.a { box-shadow: 0 2px 4px #000; }').length, 1, 'roher Schatten faellt nicht auf');
 assert.equal(roheFormen('.a { border-radius: var(--r-m); box-shadow: var(--shadow-2); }').length, 0, 'Token werden beanstandet');
 assert.equal(roheFormen('.a { border-top-left-radius: 3px; }').length, 1, 'Einzelecke faellt nicht auf');
-const formFunde = roheFormen(css);
-assert.deepEqual(formFunde, [], `Rundung/Schatten ohne Token in App.css:\n  ${formFunde.join('\n  ')}`);
+const formFunde = quellen('stile').flatMap(({ pfad, text }) => roheFormen(text).map((f) => `${pfad}:${f}`));
+assert.deepEqual(formFunde, [], `Rundung/Schatten ohne Token:\n  ${formFunde.join('\n  ')}`);
 // Im TSX: Inline-Stile duerfen Rundung und Schatten nur als Token setzen.
-for (const datei of ['src/components/ErrorBoundary.tsx']) {
-  const q = lies(datei);
-  for (const m of q.matchAll(/(borderRadius|boxShadow):\s*([^,}]+)/g)) {
-    assert.match(m[2], /^'var\(--/, `${datei}: ${m[0]} ist kein Token`);
+for (const { pfad, text } of quellen('fehlerbild')) {
+  for (const m of text.matchAll(/(borderRadius|boxShadow):\s*([^,}]+)/g)) {
+    assert.match(m[2], /^'var\(--/, `${pfad}: ${m[0]} ist kein Token`);
   }
 }
 // Verlaeufe nur als Hintergrundschein aus den Schein-Token.
@@ -159,19 +147,15 @@ for (const m of css.matchAll(/([^{}]+)\{([^}]*text-transform:\s*uppercase[^}]*)\
 }
 
 // ── 8. Hell UND Dunkel, sichtbar umschaltbar ──────────────────────────────
-const schalter = lies('src/components/ThemaSchalter.tsx');
+const schalter = quelltext('themaschalter');
 for (const zustand of ["'system'", "'hell'", "'dunkel'"]) {
   assert.ok(schalter.includes(`id: ${zustand}`), `Der Umschalter kennt ${zustand} nicht`);
 }
 assert.ok(schalter.includes('setzeThema('), 'Der Umschalter schaltet nicht');
-assert.ok(lies('src/components/TopBar.tsx').includes('<ThemaSchalter />'), 'Der Umschalter steht nicht in der Kopfzeile');
+assert.ok(quelltext('kopfzeile').includes('<ThemaSchalter />'), 'Der Umschalter steht nicht in der Kopfzeile');
 
 // ── 9. Der Rahmen: Kopfzeile 40 px, Statusleiste 24 px, Rail 56 px ────────
-const regel = (klasse: string): string => {
-  const m = css.match(new RegExp(`\\.${klasse}\\s*\\{([^}]*)\\}`));
-  assert.ok(m, `Regel .${klasse} fehlt in src/App.css`);
-  return m![1];
-};
+const regel = (klasse: string): string => stilrumpf(`.${klasse}`);
 assert.match(regel('menubar'), /height:\s*40px/, 'Kopfzeile ist 40 px');
 assert.match(regel('menubar'), /flex:\s*none/, 'Kopfzeile schrumpft nicht mit');
 assert.match(regel('statusbar'), /height:\s*24px/, 'Statusleiste ist 24 px');
@@ -190,13 +174,13 @@ assert.ok(!/backdrop-filter/.test(regel('topbar')), 'backdrop-filter an .topbar 
 // ── 10. Die Kommandopalette liegt auf Strg/Cmd + K ───────────────────────
 //
 // Und sie liest DIESELBE Liste wie die Menueleiste (`menuModel.ts`).
-// Gemessen wird `TopBar.tsx`, das `App.tsx` wirklich rendert; ob es
+// Gemessen wird die Kopfzeile, die `App.tsx` wirklich rendert; ob sie
 // gerendert wird, prueft `i18n-reachable-check.ts`.
-const palette = lies('src/components/CommandPalette.tsx');
+const palette = quelltext('befehlspalette');
 assert.match(palette, /ctrlKey \|\| e\.metaKey/, 'Palette hoert nicht auf Strg/Cmd');
 assert.match(palette, /e\.key === 'k' \|\| e\.key === 'K'/, 'Palette hoert nicht auf K');
-assert.match(palette, /import type \{ MenuGroup \} from '\.\/menuModel'/, 'Palette liest nicht das Menue-Modell');
-const topbar = lies('src/components/TopBar.tsx');
+assert.match(palette, /import type \{ MenuGroup \} from '[^']*\/menuModel'/, 'Palette liest nicht das Menue-Modell');
+const topbar = quelltext('kopfzeile');
 assert.match(topbar, /buildMenus\(/, 'Menueleiste baut nicht aus dem Modell');
 assert.ok(topbar.includes('<TopMenu groups={menus} />'), 'Menueleiste ist nicht gemountet');
 assert.ok(topbar.includes('<CommandPalette groups={menus} />'), 'Palette ist nicht gemountet');

@@ -39,8 +39,8 @@
 //     unerreichbar.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { seitenLayout, ptAusMm, PAPIERE } from '../src/utils/plotPage.ts';
+import { quelltext } from './lib/sources.mjs';
 
 const nah = (a: number, b: number, toleranz = 0.5) =>
   assert.ok(Math.abs(a - b) <= toleranz, `${a} weicht von ${b} um mehr als ${toleranz} ab`);
@@ -89,7 +89,7 @@ assert.equal(orig.bildX, 0);
 assert.equal(orig.bildY, 0);
 
 // 6 — die MediaBox im geschriebenen PDF
-const pdfQuelle = readFileSync(new URL('../src/utils/pdfExport.ts', import.meta.url), 'utf8');
+const pdfQuelle = quelltext('plandruck');
 assert.match(
   pdfQuelle,
   /MediaBox \[0 0 \$\{z\(l\.seiteBreite\)\} \$\{z\(l\.seiteHoehe\)\}\]/,
@@ -102,10 +102,10 @@ assert.match(
 );
 
 // 7 — der Weg
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const app = quelltext('app');
 assert.match(app, /<PlotExportDialog/, 'der Dialog haengt nicht im App-Baum');
 assert.match(app, /seitenLayout\(\{/, 'App.tsx rechnet die Seite nicht');
-const menue = readFileSync(new URL('../src/components/menuModel.ts', import.meta.url), 'utf8');
+const menue = quelltext('menuemodell');
 assert.match(menue, /onExportPlot/, 'kein Menuepunkt fuehrt zum Plan-Druck');
 
 console.log(`✓ Plan-Seite: ${PAPIERE.length} Formate, beide Ausrichtungen, kein Dehnen.`);

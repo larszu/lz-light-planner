@@ -48,6 +48,7 @@ import { buildSceneDescription } from '../src/core/mvrExport.ts';
 import { universeReading as universeReadingVon } from '../src/core/universeIdentity.ts';
 import { de } from '../src/i18n/de.ts';
 import type { FixtureGroup, PlacedFixture, Truss } from '../src/types.ts';
+import { quellcode, quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -63,19 +64,6 @@ const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url)
 /** Der deutsche Satz zu einer Auslassung. Die Suite-Kopie setzt `dlg.` vor den Schluessel. */
 const satz = (kind: string): string =>
   Object.entries(de).find(([k]) => k.endsWith(`sch.exp.omitNote.${kind}`))?.[1] ?? '';
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Eine Pruefung ueber den ganzen Text verbietet ausgerechnet die
- * Erklaerung mit. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 const lampe = (
   id: string,
@@ -116,10 +104,10 @@ const traversen: Truss[] = [
 
   // Und es gibt einen Weg, ihn zu setzen. Bis zu diesem Bedarf hiessen
   // Gruppen „Gruppe 3" und liessen sich nirgends umbenennen.
-  const app = lies('../src/App.tsx');
+  const app = quelltext('app');
   assert.match(app, /handleRenameGroup/, 'kein Umbenennen im Wirt');
   assert.match(app, /onRenameGroup=\{handleRenameGroup\}/, 'das Umbenennen erreicht den Dialog nicht');
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /onRenameGroup\(g\.id, e\.target\.value\)/, 'kein Eingabefeld fuer den Namen');
 }
 
@@ -133,7 +121,7 @@ const traversen: Truss[] = [
   assert.deepEqual(g.missing, ['weg'], 'das geloeschte Mitglied wurde stillschweigend geschluckt');
 
   // Und es steht auch in der Oberflaeche.
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /g\.missing\.length > 0/, 'die Oberflaeche zeigt geloeschte Mitglieder nicht');
 }
 
@@ -264,7 +252,7 @@ const traversen: Truss[] = [
 
 // ─── 6. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /resolveGroups\(fixtureGroups, fixtures/, 'der Dialog loest die Gruppen nicht auf');
   assert.match(dialog, /mvrOmissions\(fixtures, trusses, fixtureGroups/, 'die Auslassungen werden nicht berechnet');
   assert.match(dialog, /groupTable\(gruppen, t\)/, 'es gibt kein Gruppen-Blatt');
@@ -282,7 +270,7 @@ const traversen: Truss[] = [
   // die FORM, nicht den Namensraum -- sonst braeuchte die vendorte Kopie eine
   // eigene Fassung dieser Datei, und die beiden driften ab dem Tag
   // auseinander, an dem jemand nur eine von beiden anfasst.
-  const dialogCode = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialogCode = quellcode('listen');
   assert.doesNotMatch(dialogCode, /t\(`(dlg\.)?sch\.exp\.omit\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   // Und jeder Fall holt SEINEN Text. Vertauschte Zweige faende sonst niemand:
   // beide Schluessel stuenden weiter in der Datei.
@@ -293,7 +281,7 @@ const traversen: Truss[] = [
     for (const [, kind, key] of zweige) assert.equal(key, `sch.exp.${stamm}.${kind}`, `${funktion}: ${kind} holt einen fremden Text`);
   }
 
-  const app = lies('../src/App.tsx');
+  const app = quelltext('app');
   assert.match(app, /fixtureGroups=\{fixtureGroups\}/, 'die Gruppen erreichen den Dialog nicht');
 
   const pkg = JSON.parse(lies('../package.json')) as { scripts?: Record<string, string> };

@@ -43,6 +43,7 @@ import {
   type MergePlan
 } from '../src/core/rigMerge.ts';
 import type { PlacedFixture, ProjectData } from '../src/types.ts';
+import { quelltext, samtImporten } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -190,10 +191,11 @@ const finde = (p: MergePlan, id: string): MergeEntry => {
   assert.equal(f.channel, 1);
   assert.equal(f.x, 9);
 
-  // Und die Quelle kennt keinen feldweisen Weg.
-  const quelle = lies('../src/core/rigMerge.ts');
-  assert.doesNotMatch(quelle, /mergeFields|fieldChoice|perField/,
-    'es gibt einen feldweisen Weg — der erzeugt Objekte, die es nie gab');
+  // Und die Quelle kennt keinen feldweisen Weg, auch nicht in einem Hilfsmodul.
+  for (const { pfad, text } of samtImporten('abgleich')) {
+    assert.doesNotMatch(text, /mergeFields|fieldChoice|perField/,
+      `${pfad}: es gibt einen feldweisen Weg — der erzeugt Objekte, die es nie gab`);
+  }
 }
 
 // ─── 6. Was nicht angefasst wird, steht da ─────────────────────────────────
@@ -214,7 +216,7 @@ const finde = (p: MergePlan, id: string): MergeEntry => {
 
 // ─── 7. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = lies('../src/components/VersionDialog.tsx');
+  const dialog = quelltext('versionsdialog');
   assert.match(dialog, /mergePlan\(selected\.doc, currentDoc, licht, t\)/,
     'der gewaehlte Stand ist nicht der Ursprung des Abgleichs');
   assert.match(dialog, /applyMerge\(currentDoc, theirDoc, plan\.entries\)/, 'nichts wird uebernommen');

@@ -47,6 +47,7 @@ import {
 } from '../src/core/deviceLibraryClient.ts';
 import { libraryErrorText } from '../src/components/deviceLibraryText.ts';
 import type { Fixture } from '../src/types.ts';
+import { ohneKommentare, quellcode, quellen, quelltext } from './lib/sources.mjs';
 
 const wurzel = new URL('../', import.meta.url);
 const lies = (p: string) => readFileSync(new URL(p, wurzel), 'utf8');
@@ -401,8 +402,8 @@ const texte = alleCodes.map((c) => libraryErrorText((_k, en) => en, c));
 assert.equal(new Set(texte).size, alleCodes.length, 'jeder Fehlercode braucht einen eigenen Text');
 assert.ok(/last sync stay available/.test(libraryErrorText((_k, en) => en, 'offline')), 'offline: der letzte Stand bleibt nutzbar');
 assert.ok(/were kept/.test(libraryErrorText((_k, en) => en, 'server-empty')), 'server-empty: die eigenen Geraete wurden behalten');
-assert.ok(/\/guidelines`/.test(lies('src/components/DeviceLibraryError.tsx')), 'guidelines-outdated ohne Link auf <server>/guidelines');
-const store0 = lies('src/store/deviceLibraryStore.ts');
+assert.ok(/\/guidelines`/.test(quelltext('geraetebibliothek')), 'guidelines-outdated ohne Link auf <server>/guidelines');
+const store0 = quelltext('geraetebibliothek');
 assert.ok(!/guidelines-outdated'\)\s*await forgetSession/.test(store0), 'geaenderte Richtlinien sind kein Grund zum Abmelden');
 ok('Fehlercodes: exists (409), guidelines-outdated mit Link, klein geschriebene Codes, jeder Code mit eigenem Text');
 
@@ -481,18 +482,17 @@ assert.equal(koerper.items.length, UPLOAD_BATCH);
 assert.equal(erg.length, viele.length);
 ok(`Client: upload teilt in Stapel zu ${UPLOAD_BATCH}, planner=light`);
 
-const ohneKommentar = (x: string) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 // Verdrahtung: erst hoch, dann runter; automatisch ist die Vorgabe; die App
 // meldet ihre eigenen Profile und reicht den Schluesselbund des Hosts durch.
-const storeSrc = ohneKommentar(lies('src/store/deviceLibraryStore.ts'));
+const storeSrc = quellcode('geraetebibliothek');
 const syncAll = /syncAll: async[\s\S]*?\n {4}\},/.exec(storeSrc)?.[0] ?? '';
 assert.ok(syncAll.indexOf('uploadNow') >= 0 && syncAll.indexOf('uploadNow') < syncAll.indexOf('syncNow'), 'Abgleich: erst hoch, dann runter');
 assert.ok(/getItem\(AUTO_KEY\) !== 'off'/.test(storeSrc), 'automatisches Hochladen ist Vorgabe AN');
 assert.ok(/UPLOAD_DEBOUNCE_MS\)/.test(storeSrc), 'Hochladen nach Aenderung ist entprellt');
-const app = ohneKommentar(lies('src/App.tsx'));
+const app = quellcode('app');
 assert.ok(/setLocalFixtures\(customFixtures\)/.test(app), 'App meldet die eigenen Profile nicht');
 assert.ok(/init\(host\.deviceLibraryToken\)/.test(app), 'App reicht den Token-Speicher des Hosts nicht durch');
-assert.ok(/deviceLibraryToken\?:/.test(lies('src/integration/hostAdapter.ts')));
+assert.ok(/deviceLibraryToken\?:/.test(quelltext('hostvertrag')));
 ok('Verdrahtung: syncAll laedt erst hoch, Auto-Upload Vorgabe AN und entprellt, App meldet Profile, Host-Schluesselbund');
 
 // Katalog-Veroeffentlichung: ohne Schluessel nur Liste und Erfolg; der
@@ -508,22 +508,18 @@ assert.ok(/secrets\.DEVICE_LIBRARY_KEY/.test(wf) && /library:publish/.test(wf), 
 ok('Katalog: library:publish ohne Schluessel = Liste + Erfolg; Workflow auf main (Pfadfilter) und von Hand');
 
 // ── 6. Wo das Token NICHT stehen darf ───────────────────────────────────────
-const store = lies('src/store/deviceLibraryStore.ts');
-const code = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-for (const datei of [
-  'src/store/deviceLibraryStore.ts', 'src/core/deviceLibrary.ts', 'src/components/DeviceLibrarySettings.tsx',
-  'src/components/DeviceLibraryUploadDialog.tsx', 'electron/main.cjs', 'electron/preload.cjs',
-]) {
-  assert.ok(!/console\.\w+\(/.test(code(lies(datei))), `${datei}: keine Log-Zeile in der Anbindung (Token-Gefahr)`);
+const huelle = ['electron/main.cjs', 'electron/preload.cjs'].map((pfad) => ({ pfad, text: lies(pfad) }));
+for (const { pfad, text } of [...quellen('geraetebibliothek'), ...huelle]) {
+  assert.ok(!/console\.\w+\(/.test(ohneKommentare(text)), `${pfad}: keine Log-Zeile in der Anbindung (Token-Gefahr)`);
 }
 const tokenImState = /(?<![.\w])set\(\{[^}]*\btoken\b/;
 // Gegenprobe: ein Muster, das seinen eigenen Defekt nicht findet, prueft nichts.
 assert.ok(tokenImState.test("set({ session: 'signed-in', token })") && !tokenImState.test('tokenStore.set({ token })'));
-assert.ok(!tokenImState.test(code(store)), 'das Token darf nicht in den zustand-State');
-assert.ok(!/\btoken\b/i.test(code(lies('src/types.ts'))), 'ProjectData/Fixture duerfen kein Token-Feld tragen');
-const main = code(lies('electron/main.cjs'));
+assert.ok(!tokenImState.test(quellcode('geraetebibliothek')), 'das Token darf nicht in den zustand-State');
+assert.ok(!/\btoken\b/i.test(quellcode('datenmodell')), 'ProjectData/Fixture duerfen kein Token-Feld tragen');
+const main = ohneKommentare(lies('electron/main.cjs'));
 assert.ok(/safeStorage\.encryptString/.test(main) && /preload\.cjs/.test(main), 'Electron: safeStorage + Preload');
-const preload = code(lies('electron/preload.cjs'));
+const preload = ohneKommentare(lies('electron/preload.cjs'));
 assert.ok(!/exposeInMainWorld\([^)]*ipcRenderer\s*[,)]/.test(preload), 'ipcRenderer selbst darf nicht in den Renderer');
 ok('Token: nicht im State, nicht im Projekt, nicht im Log; Electron verschluesselt mit safeStorage');
 

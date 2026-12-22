@@ -48,20 +48,9 @@ import {
 import { NOT_SET, cell, fieldContext } from '../src/core/reportFields.ts';
 import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { quellcode } from './lib/sources.mjs';
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 /**
  * Der Satz, den der Dialog fuer diesen Fall bildet, in beiden Sprachen: Englisch
@@ -74,7 +63,7 @@ const ohneKommentare = (rel: string): string =>
  * vertauscht.
  */
 const satz = (funktion: string, fall: string): { de: string; en: string } => {
-  const rumpf = ohneKommentare('../src/components/ScheduleDialog.tsx').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+  const rumpf = quellcode('listen').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
   const zweig = [...rumpf.matchAll(/case '([^']+)': return t\('([^']+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === fall);
   const deutsch = zweig && Object.entries(de).find(([k]) => k === zweig[2])?.[1];
   assert.ok(zweig && deutsch, `${funktion}: ${fall} fehlt im Dialog oder im Woerterbuch`);
@@ -256,7 +245,7 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
 
 // ─── 6. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   assert.match(dialog, /exportPreflight\(fixtures, consoleTarget\)/,
     'die Vorschau wird nicht gerechnet');
   assert.match(dialog, /buildConsoleFile\(fixtures, consoleTarget, feldKontext\)/,

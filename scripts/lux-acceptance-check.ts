@@ -11,7 +11,7 @@
 //  6. Der Weg ist verdrahtet.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { quelltext } from './lib/sources.mjs';
 import {
   acceptanceTable, addReading, compare, countSeries, currentReading, lightKey, normalizeLuxSeries,
   plannedLux, pointResult, sceneFixtures, type AcceptanceLabels, type LightState,
@@ -20,7 +20,6 @@ import { computeHeatMap } from '../src/core/lightCalc.ts';
 import { tableToCsv } from '../src/core/documentTables.ts';
 import type { LuxPoint, LuxSeries, PlacedFixture, Scene, Wall } from '../src/types.ts';
 
-const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const lampe = (id: string, o: Partial<PlacedFixture> = {}): PlacedFixture => ({
   id,
   fixture: {
@@ -140,15 +139,15 @@ assert.deepEqual(normalizeLuxSeries([null, { id: 'a', name: 'A', tolerance: -3, 
 
 // ── 6. Verdrahtet ──────────────────────────────────────────────────────────
 {
-  const app = lies('../src/App.tsx');
+  const app = quelltext('app');
   assert.equal([...app.matchAll(/\.\.\.\(luxSeries\.length > 0 \? \{ luxSeries \} : \{\}\),/g)].length, 4,
     'die Messreihen fehlen an einem der vier ProjectData-Bauplaetze und gingen dort beim Speichern verloren');
   assert.match(app, /setLuxSeries\(normalizeLuxSeries\(data\.luxSeries\)\)/, 'beim Laden bleiben fremde Messreihen stehen');
   assert.match(app, /onAddLuxPoint=\{handleAddLuxPoint\}/);
-  assert.match(lies('../src/components/menuModel.ts'), /'menu\.lux'/);
+  assert.match(quelltext('menuemodell'), /'menu\.lux'/);
   // Ein Punkt am Gesicht und der Belichtungsmesser (#152) messen an derselben Stelle.
-  assert.match(lies('../src/components/LuxAcceptanceDialog.tsx'), /z: Math\.round\(facePoint\(p, stageElements\)\.z/);
-  assert.match(lies('../src/components/PlanCanvas.tsx'), /activeTool === 'luxpoint'\) \{ onAddLuxPoint/);
+  assert.match(quelltext('luxabnahme'), /z: Math\.round\(facePoint\(p, stageElements\)\.z/);
+  assert.match(quelltext('zeichenflaeche'), /activeTool === 'luxpoint'\) \{ onAddLuxPoint/);
 }
 
 console.log('OK lux-acceptance-check: geplant gegen gemessen, keine Messung geht verloren, Fehlendes bleibt offen.');

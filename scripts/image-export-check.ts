@@ -9,7 +9,7 @@
 //     Fenster wird danach wiederhergestellt.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { quelltext } from './lib/sources.mjs';
 import { resolveImageSize, uniqueNames } from '../src/core/imageSize.ts';
 import { zipStore } from '../src/core/mvrExport.ts';
 import { zipEntries, zipRead } from '../src/core/zipRead.ts';
@@ -37,7 +37,7 @@ const kopf = (i: number): number => { const e = drin[i]; const start = e.offset 
 assert.equal(kopf(0), 0);
 assert.equal(kopf(2), 0x0800);
 
-const szene = readFileSync(new URL('../src/components/Scene3D.tsx', import.meta.url), 'utf8');
+const szene = quelltext('szene3d');
 const render = szene.slice(szene.indexOf('renderImage: (width, height, through) =>'));
 assert.match(render, /resize\(width, height, 1\)/, 'der Render laeuft nicht in der Zielgroesse');
 assert.match(render, /drawingBufferWidth === width/, 'ein still verkleinerter Puffer faellt nicht auf');

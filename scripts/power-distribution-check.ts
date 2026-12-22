@@ -51,6 +51,7 @@ import {
 import { CIRCUIT_WATTS, circuitBreakdown, computePower } from '../src/core/patch.ts';
 import { rigCheck as rigCheckVon } from '../src/core/rigCheck.ts';
 import type { FixtureCategory, PlacedFixture } from '../src/types.ts';
+import { quellcode, quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -62,18 +63,6 @@ const phaseTable = aufDeutsch(phaseTableVon, 1);
 const rigCheck = aufDeutsch(rigCheckVon, 3);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 const lampe = (id: string, watt: number, category: FixtureCategory = 'profile'): PlacedFixture => ({
   id,
@@ -333,19 +322,19 @@ const kreise = (n: number, watt = 1000) =>
 {
   // ADR-005: `App.tsx` baut ein vollstaendiges `ProjectData` an VIER Stellen.
   // Als dort zuletzt Felder fehlten, verlor GENAU DER WEG UEBER SIE sie still.
-  const app = ohneKommentare('../src/App.tsx');
+  const app = quellcode('app');
   const schreibstellen = [...app.matchAll(/^\s*phaseTemplate,$/gm)];
   assert.equal(schreibstellen.length, 4,
     `phaseTemplate steht an ${schreibstellen.length} von 4 ProjectData-Bauplaetzen`);
   assert.match(app, /setPhaseTemplate\(data\.phaseTemplate \?\? DEFAULT_TEMPLATE\)/,
     'die Vorlage wird beim Laden nicht zurueckgesetzt');
-  assert.match(lies('../src/types.ts'), /phaseTemplate\?: PhaseTemplate;/,
+  assert.match(quelltext('datenmodell'), /phaseTemplate\?: PhaseTemplate;/,
     'das Feld ist pflichtig und bricht damit jede vorhandene Datei');
 }
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   assert.match(dialog, /preflight\(fixtures, trusses, dmxProtocol, phaseTemplate, t\)/,
     'die Pruefung bekommt die Vorlage nicht');
   assert.match(dialog, /distributionFor\(fixtures, phaseTemplate\)/,
@@ -368,7 +357,7 @@ const kreise = (n: number, watt = 1000) =>
   assert.doesNotMatch(dialog, /t\(`(dlg\.)?sch\.pwr\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   assert.match(dialog, /'(dlg\.)?sch\.pwr\.template'/);
 
-  const app = ohneKommentare('../src/App.tsx');
+  const app = quellcode('app');
   assert.match(app, /phaseTemplate=\{phaseTemplate\}/, 'die Vorlage erreicht den Dialog nicht');
   assert.match(app, /onSetPhaseTemplate=\{setPhaseTemplate\}/, 'der Umschalter haengt an nichts');
 
