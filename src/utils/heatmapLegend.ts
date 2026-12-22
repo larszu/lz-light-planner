@@ -1,4 +1,5 @@
 import { luxToColor, luxToColorTarget } from '../core/lightCalc';
+import { format, sourceText, type Translate } from '../core/text';
 
 // Draws a heat-map legend onto a 2D canvas context (used when exporting an
 // image while the heat-map is on). It samples the very same palette functions
@@ -15,8 +16,8 @@ export interface HeatMapLegendOpts {
   heatMapTarget: number;  // target lux (> 0 enables the three-zone mode)
 }
 
-function fmtLux(n: number): string {
-  return Math.round(n).toLocaleString('de-DE');
+function fmtLux(n: number, t: Translate): string {
+  return Math.round(n).toLocaleString(t('doc.locale', 'en-GB'));
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -29,7 +30,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLegendOpts): void {
+export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLegendOpts, t: Translate = sourceText): void {
   const { canvasWidth: W, canvasHeight: H, heatMapTarget } = opts;
   const targetMode = heatMapTarget > 0;
 
@@ -66,12 +67,12 @@ export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLe
   ctx.textAlign = 'left';
 
   if (targetMode) {
-    ctx.fillText(`Ziel-Beleuchtung · ${fmtLux(heatMapTarget)} lx`, cx, cy);
+    ctx.fillText(format(t('legend.target', 'Target level · {lux} lx'), { lux: fmtLux(heatMapTarget, t) }), cx, cy);
     cy += titleH;
 
     const zones: { rgb: [number, number, number, number]; label: string }[] = [
       { rgb: luxToColorTarget(heatMapTarget * 0.5, heatMapTarget), label: '< 80 %' },
-      { rgb: luxToColorTarget(heatMapTarget, heatMapTarget), label: 'im Ziel' },
+      { rgb: luxToColorTarget(heatMapTarget, heatMapTarget), label: t('legend.onTarget', 'on target') },
       { rgb: luxToColorTarget(heatMapTarget * 2, heatMapTarget), label: '> 120 %' },
     ];
     const zw = barW / 3;
@@ -93,7 +94,7 @@ export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLe
     ctx.textAlign = 'left';
   } else {
     const max = opts.heatMapScale > 0 ? opts.heatMapScale : 1000;
-    ctx.fillText('Beleuchtungsstärke (lux)', cx, cy);
+    ctx.fillText(t('legend.illuminance', 'Illuminance (lux)'), cx, cy);
     cy += titleH;
 
     // Gradient bar, sampled from the same palette as the map (full opacity).
@@ -116,13 +117,25 @@ export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLe
     ctx.fillStyle = '#dfe3ea';
     ctx.font = `${10.5 * k}px sans-serif`;
     const ticks = [0, 0.25, 0.5, 0.75, 1];
-    for (const t of ticks) {
-      const tx = barX + t * barW;
-      ctx.textAlign = t === 0 ? 'left' : t === 1 ? 'right' : 'center';
-      ctx.fillText(fmtLux(max * t), tx, cy);
+    for (const anteil of ticks) {
+      const tx = barX + anteil * barW;
+      ctx.textAlign = anteil === 0 ? 'left' : anteil === 1 ? 'right' : 'center';
+      ctx.fillText(fmtLux(max * anteil, t), tx, cy);
     }
     ctx.textAlign = 'left';
   }
 
   ctx.restore();
+}
+
+/** Kopie des Bilds mit der Legende, damit die Farben auch in der Datei lesbar sind. */
+export function withLegend(src: HTMLCanvasElement, heatMapScale: number, heatMapTarget: number, t: Translate = sourceText): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return src;
+  ctx.drawImage(src, 0, 0);
+  drawHeatMapLegend(ctx, { canvasWidth: out.width, canvasHeight: out.height, heatMapScale, heatMapTarget }, t);
+  return out;
 }

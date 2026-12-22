@@ -81,6 +81,12 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Switch on a target value to colour the floor by under / on / over
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
+- **Lux acceptance** (*Tools → Lux acceptance…*): set measuring points in the plan or at a person's face, take the planned value as the target, enter what the meter reads on site. Difference and deviation are held against a tolerance per series; readings are never overwritten, and those taken before the light in the plan changed are marked as an earlier plan. CSV export. On the floor the planned value is the heatmap's; at any other height or direction it counts direct light only and says so
+
+### 📷 Light meter at the subject
+- Select a person to read the light at the face like with a hand-held meter: lux and foot-candles per fixture, sun and total, and the strongest fixture against all others
+- Enter aperture, ISO, shutter and ND for a camera view and the reading also shows how many stops that camera is over or under
+- Fixtures count in a straight line: walls and flags do not block them here, and reflections are not included
 
 ### 🎚️ A fixture & gel library
 - Source Fours, PARs, Fresnels, LED panels and a few moving heads
@@ -112,9 +118,9 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Equipment list, instrument schedule and an electrical-load summary (kW, A per phase, 16 A circuits) — export to CSV
 - Trusses / hanging positions you can draw and label
 - **Return from the console**: load the desk's patch export (CSV/TSV) and hold it against the plan — re-addressed, renamed, retyped, only-on-the-desk, only-in-the-plan. One-way on purpose: nothing is written back, because the plan carries the intent and the desk the state after load-in
-- **Fixture groups that survive the handover**: name a group, print the group sheet (CSV) with channel, unit, type and position — MVR has no group entity, so the export says so instead of letting you find out at the console. The export dialog counts what stays behind or is missing — DMX addresses, channels, trusses, housing rotation, changed unit labels, groups, gels, circuits, cables and notes — computed rather than remembered. Zoom, dimming and barn door settings are not in the file either
+- **Fixture groups that survive the handover**: name a group, print the group sheet (CSV) with channel, unit, type and position — MVR has no group entity, so the export says so instead of letting you find out at the console. The export dialog counts what stays behind or is missing — DMX addresses, channels, trusses, GDTF files, housing rotation of conventional fixtures, changed unit labels, groups, gels, circuits, cables and notes — computed rather than remembered. Zoom, dimming and barn door settings are not in the file either
 - **Exchange files that do not break on a rename**: the `.mvr` is reproducible — the same rig exports to the same bytes, and every fixture keeps its UUID across saves, reloads and machines, so a re-import is an update instead of a duplication. Two fixture types can never share a GDTF file name, and where their names collide only in characters a file name cannot carry, the export says so
-- **MVR scene the right way round**: the `.mvr` is right-handed with z up, in millimetres, as the MVR 1.6 specification asks. The plan's y axis runs down the page, so the file carries −y: upstage has the larger y, and left stays left for the audience. Every fixture's beam (−z of its matrix) passes through its focus point on the floor. **Files exported before this change (`providerVersion="1.0"`) hold a mirror image of the stage; new files say `1.1`.** UUIDs have not changed, so when you re-import into a project that already holds an old file, the fixtures jump to the other side. That is the correction, not a new error: check anything you placed or focused by hand against the mirrored rig
+- **MVR scene the right way round**: the `.mvr` is right-handed with z up, in millimetres, as the MVR 1.6 specification asks. The plan's y axis runs down the page, so the file carries −y: upstage has the larger y, and left stays left for the audience. A conventional fixture's beam (−z of its matrix) passes through its focus point on the floor. **A moving head keeps its base as it hangs**, turned by its housing rotation, and names its focus point (`Focus`), so pan and tilt from the console start from the right place. The file names each fixture type but holds no `.gdtf` files; the export dialog says so. Import into other programs has not been tested there, only against the specification. **Files with `providerVersion="1.0"` hold a mirror image of the stage, files with `1.1` tilt the whole moving head towards its focus point; new files say `1.2`.** UUIDs have not changed, so when you re-import into a project that already holds an old file, the fixtures jump to the other side. That is the correction, not a new error: check anything you placed or focused by hand against the mirrored rig
 - **What an `.mvr` says about a fixture**: unit label and type as its name, fixture ID, unit number, purpose (`Function`), DMX address and type. **A fixture without a complete DMX address has none in the file**, and the export dialog counts these fixtures. For a conventional fixture on a dimmer, enter the address of the dimmer if the other program should know it. MVR counts universes from 1 and addresses from 1 to 512, so an address on Art-Net universe 0 stays out of the file as well: patch such fixtures in the other program. The fixture ID is the channel number. MVR requires one, so fixtures without a channel get free numbers after the highest channel in the plan, and so do fixtures whose channel is not a whole number. These numbers can change with the next export; give out channels before you work with the file elsewhere. Channels you gave out twice stay as they are. MVR wants a whole number as unit number, so `F1` arrives as `1` and keeps `F1` in the name; without a unit number, or without a single clear number in it, the file says `0`. **Do not trust these numbers in a file exported with v4.3.2 or older.** Where the address or the channel was missing, it holds the fixture's place in the list. The same goes for the address of every fixture on a dimmer and of every fixture whose DMX mode had not been chosen, even if you had entered one. A missing unit number became the fixture ID. The DMX mode is named only when it came from a GDTF file, otherwise the file says `Default`
 - **Merge two copies that drifted apart**: pick the version both sides started from, load the other `.avplan`, and walk a three-way change list — added, deleted, changed, conflict. Nothing is applied without a choice, whole objects are taken rather than fields, and where the deleted-on-one-side-changed-on-the-other case appears it is a conflict, never a silent delete
 - **Pre-flight check before anything is hung**: overlapping DMX, duplicate channels, electronics patched as a dimmer load, missing channel or unit numbers — and, unusually, a verdict that includes *cannot be judged*. A plan whose load figures rest on missing weights is not ready; it is unanswered, and the report says which findings rest on assumptions
@@ -122,7 +128,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 ### 🎛️ Live from the console (DMX input)
 - **Drive the plan from a console or lighting software** over Art-Net or sACN (E1.31), under **Tools → DMX input** — grandMA, Eos, QLC+, Chamsys, any Art-Net node. Each fixture is read at its patched universe and address; dimmer, colour mix (RGB/W/A/L/UV, CMY, colour wheel), CCT, zoom, shutter open/closed and pan/tilt act on the 2D plan, the heatmap and the 3D/render view. Nothing is sent back — the planner only listens
 - **Channel layout per DMX mode**: which channel is the dimmer, which the pan fine byte, which physical range (degrees, kelvin) the channel spans. Edited under the mode in the fixture editor and the properties panel, with templates (dimmer, RGBW, moving head …) and warnings for channels beyond the mode or assigned twice. A single-channel mode without a layout is read as a dimmer; anything else without a layout is reported, not guessed
-- **GDTF import**: a `.gdtf` file brings every mode with its full layout — 16-bit channels, pan/tilt/zoom/CTC ranges, shutter open/closed ranges, colour-wheel slot colours — and, in the fixture editor, beam and field angle, luminous flux, power, colour temperature and weight. Channels on a second DMX break and colour wheels without slot colours are listed, not dropped silently. A file that is cut off or damaged is refused with a message instead of being read halfway: the checksum in the `.gdtf` has to match, and every tag has to be closed where it belongs
+- **GDTF import**: a `.gdtf` file brings every mode with its full layout — 16-bit channels, pan/tilt/zoom/CTC ranges, shutter open/closed ranges, colour-wheel slot colours, every cell of a pixel fixture with its own channels — and, in the fixture editor, beam and field angle, luminous flux, power, colour temperature and weight. Channels on a second DMX break, modes whose channel count cannot be read and colour wheels without slot colours are listed, not dropped silently. A file that is cut off or damaged is refused with a message instead of being read halfway: the checksum in the `.gdtf` has to match, and every tag has to be closed where it belongs
 - Several sources on one universe merge like a node does: highest sACN priority wins, equal priorities mix HTP, a source silent for 2.5 s drops out. Art-Net numbering is selectable (plan universe 1 = Art-Net 0 or 1)
 - The live state is derived, never saved by itself: **Record as scene** keeps it as a scene, **Write into plan** takes intensity, colour, CCT, zoom and the pan/tilt focus over (one undo step). Mixed colours can also be set by hand in the properties panel
 - Needs the desktop app — a browser cannot open UDP ports. `npm run dmx:send -- artnet 1` (or `sacn 1`) sends a moving test signal when no console is at hand
@@ -137,8 +143,9 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - One project file with everything in it — fixtures, trusses, and the calibrated building plan — in local storage, no cloud
 - **Central project number.** In the desktop app, a project file that lies in a folder (or below one) with a `.lzm-projekt.json` marker gets the number in it (`2026_NNN`; the old `P2026-NNN` is still read) as *Project no.* when you open or save it. It shows before the project name in the header and in the plot title block. An existing entry is never overwritten, and no network is needed; in the browser the field is typed in by hand (*Save project*).
 - File menu with undo / redo, and export of the current view as PNG, JPG or PDF
+- **Images from 3D and Render** in the size you choose: like the window, twice as large, 4K or any width and height. The scene is rendered at that size, not scaled up. A title line with project, view, date and version can go below the image, and several placed cameras can be exported at once as a ZIP file
 - **Print the light plot as PDF on a real sheet** — A4 to A0+, portrait or landscape, margin, optional title block with legend and scale bar. The plan is placed centred and never distorted, so the scale bar on it stays true. "Original" keeps the old behaviour: the page is as large as the drawing.
-- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table)
+- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table). Lists, sheets and check results come in the language of the interface; the number that identifies a printed version does not depend on it
 
 ---
 
@@ -198,26 +205,32 @@ different places depending on the repo.
 Adding a language touches no logic: drop a `src/i18n/<code>.ts` next to `de.ts`,
 register it in `src/i18n/index.ts`, done. `npm run lang:check` measures the
 fallbacks, fails on any line in the other language, and separately counts
-visible text that was never wrapped at all. The machine-readable copy of this
+visible text that was never wrapped at all. It also reads every string in
+`src/`, including the calculation modules in `src/core/`: those take the
+translator as their last argument (`src/core/text.ts`) instead of returning
+fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
-**App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and
-signet) and `public/favicon.svg` (pictogram only, for sizes below 48 px) are the
-masters; `npm i --no-save sharp png-to-ico && node scripts/make-icon.mjs`
-rasterises every PNG and `build/icon.ico` from them. The company logo files
+**App icon and logo.** The icon family lives in
+[larszu/lz-icons](https://github.com/larszu/lz-icons) — `build/icon.*`,
+`public/favicon.*`, `public/apple-touch-icon.png` and `public/icon*.png` are
+copied from there (`python3 verteilen.py lz-light-planner`), never drawn or
+re-rasterised here. The company logo files
 under `public/brand/` are the outlines from the Brand Kit 2.0 — never retyped.
 The header shows the signet without its tally dot, because the Save button
 already carries the one red of that view.
 
-**Updates.** The installed app looks for a new release when it starts and under
-*Help → Check for updates…*. It only looks: loading and installing are two more
-steps, each with its own button, and nothing happens on quit. The Windows
-installer is compared with the SHA-512 in `latest.yml` before it can be
-installed. On the Mac and in the portable Windows version the app cannot replace
-itself; it names the new version and opens the release page. The manifest itself
-is not signed yet (#196). `release.yml` uploads `latest.yml` and
-`latest-mac.yml` and fails if they do not match the built files
-(`scripts/release-manifest.mjs`).
+**Updates.** *Help → Check for updates…* looks for a new release; the app looks
+at every start only after you switch that on in the dialog. It names the new
+version and opens the release page. It loads and starts no installer on the Mac,
+in the portable Windows version and in any unsigned Windows build, which today
+is every Windows build. The in-app installer path unlocks only when
+`publisherName` is in the packaged `app-update.yml` (electron-builder writes it
+when it signs) and Windows confirms the signature of the loaded file, once after
+loading and once before starting it (`electron/signatur.cjs`); then loading and
+installing are two more steps, each with its own button. The manifest itself is
+not signed yet (#196). `release.yml` uploads `latest.yml` and `latest-mac.yml`
+and fails if they do not match the built files (`scripts/release-manifest.mjs`).
 
 **Data folder.** Release files are named `LZ-Light-Planner-*`. The packaged
 app stores projects, stock and settings in the folder `Light Planner` under the
@@ -229,7 +242,9 @@ product name.
 copy under `src/avplan/<name>/` with a `MANIFEST.json` (SHA-256 per file).
 Today that is `@avplan/floorplan`: the floor-plan loader (images, PDF via
 pdf.js passed in, drag & drop) and the venue-exchange schema (with the optional
-room fields: ceiling, floor, seating blocks, video walls); and `@avplan/scene3d`,
+room fields: ceiling, floor, walls, seating blocks, video walls). The package can
+also read a plan as a drawing (vector PDF, DXF, scale, walls, rooms); Light does
+not use that part yet, and the build leaves it out. The second one is `@avplan/scene3d`,
 from which the Render view takes its haze beams (raymarched, now entering the
 cone exactly, without grain, with slowly drifting uneven haze), the sky and
 sun position (`Himmel`, `sonnenstand`; also the source of the heat-map's
@@ -237,8 +252,9 @@ daylight), the built people (`erzeugeMensch`) and the GLB person loader with
 the seated pose. The light scale shared by spotlights and daylight is
 explained in `src/core/daylightRender.ts`. The beam density still follows the dimmer,
 as before. **Do not edit
-the copy** — change the package in the suite and run `npm run pakete:verteilen`
-there. `npm run kopien:check` recomputes every hash and fails on a changed or
+the copy** — change the package in the suite and run
+`npm run pakete:verteilen -- --planer lz-light-planner` there (`=<folder>` after the
+name for a checkout in another place). `npm run kopien:check` recomputes every hash and fails on a changed or
 unlisted file.
 
 ---

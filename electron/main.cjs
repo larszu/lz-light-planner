@@ -192,6 +192,8 @@ const updates = createUpdates({
   shell,
   platform: process.platform,
   portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
+  // Dieselbe Datei, aus der electron-updater Quelle und Herausgeber liest.
+  readConfig: () => require('js-yaml').load(fs.readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8')),
   send: (ereignis) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updates:event', ereignis);
   },

@@ -8,6 +8,7 @@ import type {
   FloorMaterial, SunSettings,
 } from '../types';
 import { gelLibrary } from './gelLibrary';
+import { format, sourceText, type Translate } from './text';
 
 export interface FieldChange { field: string; from: string; to: string }
 export interface ItemChange { id: string; label: string; fields: FieldChange[] }
@@ -88,57 +89,57 @@ function diffList<T extends { id: string }>(
 const fixtureLabel = (f: PlacedFixture) =>
   (f.unitNumber ? `#${f.unitNumber} ` : f.channel != null ? `Ch ${f.channel} ` : '') + f.fixture.name;
 
-const FIXTURE_FIELDS: FieldSpec<PlacedFixture>[] = [
-  { label: 'Position', get: (f) => `${num(f.x)},${num(f.y)}` },
-  { label: 'Höhe', get: (f) => num(f.mountingHeight, ' m') },
-  { label: 'Ziel', get: (f) => `${num(f.aimX)},${num(f.aimY)}` },
-  { label: 'Dimmer', get: (f) => num(f.dimming, ' %') },
-  { label: 'Kanal', get: (f) => (f.channel == null ? '–' : String(f.channel)) },
+const FIXTURE_FIELDS = (t: Translate): FieldSpec<PlacedFixture>[] => [
+  { label: t('diff.f.position', 'Position'), get: (f) => `${num(f.x)},${num(f.y)}` },
+  { label: t('diff.f.height', 'Height'), get: (f) => num(f.mountingHeight, ' m') },
+  { label: t('diff.f.target', 'Aim'), get: (f) => `${num(f.aimX)},${num(f.aimY)}` },
+  { label: t('diff.f.dimmer', 'Dimmer'), get: (f) => num(f.dimming, ' %') },
+  { label: t('diff.f.channel', 'Channel'), get: (f) => (f.channel == null ? '–' : String(f.channel)) },
   { label: 'DMX', get: (f) => (f.universe != null && f.dmxAddress != null ? `${f.universe}.${f.dmxAddress}` : '–') },
-  { label: 'Farbtemp.', get: (f) => num(f.currentColorTemp, ' K') },
-  { label: 'Gel', get: (f) => gelNames(f.gelFilterIds) },
-  { label: 'Zweck', get: (f) => f.purpose || '–' },
-  { label: 'Stummgeschaltet', get: (f) => (f.hidden ? 'ja' : 'nein') },
-  { label: 'Fokussiert', get: (f) => (f.focused ? 'ja' : 'nein') },
-  { label: 'Fokus-Notiz', get: (f) => f.focusNote || '–' },
+  { label: t('diff.f.colorTemp', 'Colour temp.'), get: (f) => num(f.currentColorTemp, ' K') },
+  { label: t('diff.f.gel', 'Gel'), get: (f) => gelNames(f.gelFilterIds) },
+  { label: t('diff.f.purpose', 'Purpose'), get: (f) => f.purpose || '–' },
+  { label: t('diff.f.muted', 'Muted'), get: (f) => (f.hidden ? t('doc.yes', 'yes') : t('doc.no', 'no')) },
+  { label: t('diff.f.focused', 'Focused'), get: (f) => (f.focused ? t('doc.yes', 'yes') : t('doc.no', 'no')) },
+  { label: t('diff.f.focusNote', 'Focus note'), get: (f) => f.focusNote || '–' },
 ];
 
-const personLabel = (p: Person) => p.label || `Person ${num(p.height, ' m')}`;
-const PERSON_FIELDS: FieldSpec<Person>[] = [
-  { label: 'Position', get: (p) => `${num(p.x)},${num(p.y)}` },
-  { label: 'Größe', get: (p) => num(p.height, ' m') },
-  { label: 'Pose', get: (p) => p.posture ?? p.pose ?? 'standing' },
-  { label: 'Blickrichtung', get: (p) => num(p.facing, '°') },
-  { label: 'Aussehen', get: (p) => (p.look ? JSON.stringify(p.look) : '–') },
+const personLabel = (t: Translate) => (p: Person) => p.label || `${t('diff.c.person', 'Person')} ${num(p.height, ' m')}`;
+const PERSON_FIELDS = (t: Translate): FieldSpec<Person>[] => [
+  { label: t('diff.f.position', 'Position'), get: (p) => `${num(p.x)},${num(p.y)}` },
+  { label: t('diff.f.size', 'Size'), get: (p) => num(p.height, ' m') },
+  { label: t('diff.f.pose', 'Pose'), get: (p) => p.posture ?? p.pose ?? 'standing' },
+  { label: t('diff.f.facing', 'Facing'), get: (p) => num(p.facing, '°') },
+  { label: t('diff.f.look', 'Look'), get: (p) => (p.look ? JSON.stringify(p.look) : '–') },
 ];
 
-const trussLabel = (t: Truss) => t.label || 'Traverse';
-const TRUSS_FIELDS: FieldSpec<Truss>[] = [
-  { label: 'Start', get: (t) => `${num(t.x1)},${num(t.y1)}` },
-  { label: 'Ende', get: (t) => `${num(t.x2)},${num(t.y2)}` },
-  { label: 'Höhe', get: (t) => num(t.height, ' m') },
-  { label: 'Traglast', get: (t) => num(t.capacity, ' kg') },
+const trussLabel = (t: Translate) => (tr: Truss) => tr.label || t('diff.c.truss', 'Truss');
+const TRUSS_FIELDS = (t: Translate): FieldSpec<Truss>[] => [
+  { label: t('diff.f.start', 'Start'), get: (tr) => `${num(tr.x1)},${num(tr.y1)}` },
+  { label: t('diff.f.end', 'End'), get: (tr) => `${num(tr.x2)},${num(tr.y2)}` },
+  { label: t('diff.f.height', 'Height'), get: (tr) => num(tr.height, ' m') },
+  { label: t('diff.f.capacity', 'Load limit'), get: (tr) => num(tr.capacity, ' kg') },
 ];
 
-const wallLabel = (w: Wall) => w.label || 'Wand';
-const WALL_FIELDS: FieldSpec<Wall>[] = [
-  { label: 'Höhe', get: (w) => num(w.height, ' m') },
-  { label: 'Reflexion', get: (w) => num(w.reflectance) },
-  { label: 'Farbe', get: (w) => w.color },
-  { label: 'Oberfläche', get: (w) => w.material || 'plaster' },
+const wallLabel = (t: Translate) => (w: Wall) => w.label || t('diff.c.wall', 'Wall');
+const WALL_FIELDS = (t: Translate): FieldSpec<Wall>[] => [
+  { label: t('diff.f.height', 'Height'), get: (w) => num(w.height, ' m') },
+  { label: t('diff.f.reflectance', 'Reflectance'), get: (w) => num(w.reflectance) },
+  { label: t('diff.f.colour', 'Colour'), get: (w) => w.color },
+  { label: t('diff.f.surface', 'Surface'), get: (w) => w.material || 'plaster' },
 ];
 
-const stageLabel = (s: StageElement) => s.label || 'Bühne';
-const STAGE_FIELDS: FieldSpec<StageElement>[] = [
-  { label: 'Position', get: (s) => `${num(s.x)},${num(s.y)}` },
-  { label: 'Größe', get: (s) => `${num(s.width)}×${num(s.depth)} m` },
-  { label: 'Höhe', get: (s) => num(s.height, ' m') },
+const stageLabel = (t: Translate) => (s: StageElement) => s.label || t('diff.c.stageElement', 'Stage');
+const STAGE_FIELDS = (t: Translate): FieldSpec<StageElement>[] => [
+  { label: t('diff.f.position', 'Position'), get: (s) => `${num(s.x)},${num(s.y)}` },
+  { label: t('diff.f.size', 'Size'), get: (s) => `${num(s.width)}×${num(s.depth)} m` },
+  { label: t('diff.f.height', 'Height'), get: (s) => num(s.height, ' m') },
 ];
 
-const ceilingLabel = (c: Ceiling) => c.label || 'Decke';
-const CEILING_FIELDS: FieldSpec<Ceiling>[] = [
-  { label: 'Höhe', get: (c) => num(c.height, ' m') },
-  { label: 'Reflexion', get: (c) => num(c.reflectance) },
+const ceilingLabel = (t: Translate) => (c: Ceiling) => c.label || t('diff.c.ceiling', 'Ceiling');
+const CEILING_FIELDS = (t: Translate): FieldSpec<Ceiling>[] => [
+  { label: t('diff.f.height', 'Height'), get: (c) => num(c.height, ' m') },
+  { label: t('diff.f.reflectance', 'Reflectance'), get: (c) => num(c.reflectance) },
 ];
 
 const stable = (v: unknown): string =>
@@ -197,83 +198,91 @@ function diffSingle<T>(
 const punkte = (ps?: { x: number; y: number }[]) =>
   (ps ?? []).map((p) => `${num(p.x)},${num(p.y)}`).join(' ') || '–';
 
-const shapeLabel = (s: Shape) => s.label || (s.type === 'measure' ? 'Maß' : s.type === 'line' ? 'Linie' : 'Rechteck');
-const SHAPE_FIELDS: FieldSpec<Shape>[] = [
-  { label: 'Art', get: (s) => s.type },
-  { label: 'Punkte', get: (s) => punkte(s.points) },
-  { label: 'Farbe', get: (s) => s.color },
+const shapeLabel = (t: Translate) => (s: Shape) => s.label || (s.type === 'measure' ? t('diff.measure', 'Dimension') : s.type === 'line' ? t('diff.line', 'Line') : t('diff.rect', 'Rectangle'));
+const SHAPE_FIELDS = (t: Translate): FieldSpec<Shape>[] => [
+  { label: t('diff.f.kind', 'Kind'), get: (s) => s.type },
+  { label: t('diff.f.points', 'Points'), get: (s) => punkte(s.points) },
+  { label: t('diff.f.colour', 'Colour'), get: (s) => s.color },
 ];
 
 const customFixtureLabel = (f: Fixture) => `${f.manufacturer} ${f.name}`.trim() || f.id;
-const CUSTOM_FIXTURE_FIELDS: FieldSpec<Fixture>[] = [
-  { label: 'Kategorie', get: (f) => f.category },
-  { label: 'Leistung', get: (f) => num(f.wattage, ' W') },
-  { label: 'Lichtstrom', get: (f) => num(f.lumens, ' lm') },
+const CUSTOM_FIXTURE_FIELDS = (t: Translate): FieldSpec<Fixture>[] => [
+  { label: t('diff.f.category', 'Category'), get: (f) => f.category },
+  { label: t('diff.f.wattage', 'Wattage'), get: (f) => num(f.wattage, ' W') },
+  { label: t('diff.f.lumens', 'Luminous flux'), get: (f) => num(f.lumens, ' lm') },
   { label: 'Beam', get: (f) => num(f.beamAngle, '°') },
   { label: 'Field', get: (f) => num(f.fieldAngle, '°') },
   { label: 'Zoom', get: (f) => (f.zoomRange ? `${num(f.zoomRange[0], '°')}–${num(f.zoomRange[1], '°')}` : '–') },
-  { label: 'Farbtemp.', get: (f) => num(f.colorTemp, ' K') },
-  { label: 'Gewicht', get: (f) => num(f.weight, ' kg') },
-  { label: 'Montage', get: (f) => f.mountType },
-  { label: 'DMX-Kanäle', get: (f) => (f.dmxChannels == null ? '–' : String(f.dmxChannels)) },
-  { label: 'Stromanschluss', get: (f) => f.powerConnector || '–' },
+  { label: t('diff.f.colorTemp', 'Colour temp.'), get: (f) => num(f.colorTemp, ' K') },
+  { label: t('diff.f.weight', 'Weight'), get: (f) => num(f.weight, ' kg') },
+  { label: t('diff.f.mount', 'Mounting'), get: (f) => f.mountType },
+  { label: t('diff.f.dmxChannels', 'DMX channels'), get: (f) => (f.dmxChannels == null ? '–' : String(f.dmxChannels)) },
+  { label: t('diff.f.powerConnector', 'Power connector'), get: (f) => f.powerConnector || '–' },
 ];
 
-const groupLabel = (g: FixtureGroup) => g.label || 'Gruppe';
-const GROUP_FIELDS: FieldSpec<FixtureGroup>[] = [
+const groupLabel = (t: Translate) => (g: FixtureGroup) => g.label || t('diff.c.group', 'Group');
+const GROUP_FIELDS = (t: Translate): FieldSpec<FixtureGroup>[] => [
   // Sortiert verglichen: die REIHENFOLGE in einer Gruppe bedeutet nichts, und
   // eine Umsortierung als Aenderung zu melden waere ein falscher Alarm.
-  { label: 'Leuchten', get: (g) => [...(g.fixtureIds ?? [])].sort().join(', ') || '–' },
-  { label: 'Anzahl', get: (g) => String((g.fixtureIds ?? []).length) },
+  { label: t('diff.f.fixtures', 'Fixtures'), get: (g) => [...(g.fixtureIds ?? [])].sort().join(', ') || '–' },
+  { label: t('diff.f.count', 'Count'), get: (g) => String((g.fixtureIds ?? []).length) },
 ];
 
-const sceneLabel = (s: Scene) => s.name || 'Szene';
-const SCENE_FIELDS: FieldSpec<Scene>[] = [
-  { label: 'Übergeordnet', get: (s) => s.parentId || '–' },
+const sceneLabel = (t: Translate) => (s: Scene) => s.name || t('diff.c.scene', 'Scene');
+const SCENE_FIELDS = (t: Translate): FieldSpec<Scene>[] => [
+  { label: t('diff.f.parent', 'Parent'), get: (s) => s.parentId || '–' },
   // Die Zustaende sind eine Abbildung Leuchte -> Werte. Verglichen wird ihr
   // Inhalt, nicht ihre Schluesselreihenfolge (siehe `stable`), und gemeldet
   // wird, WIE VIELE Leuchten die Szene stellt und welche sich geaendert haben.
-  { label: 'Gestellte Leuchten', get: (s) => String(Object.keys(s.states ?? {}).length) },
-  { label: 'Werte', get: (s) => stable(s.states) },
+  { label: t('diff.f.setFixtures', 'Fixtures set'), get: (s) => String(Object.keys(s.states ?? {}).length) },
+  { label: t('diff.f.values', 'Values'), get: (s) => stable(s.states) },
 ];
 
-const cameraLabel = (c: CameraView) => c.label || 'Kamera';
-const CAMERA_FIELDS: FieldSpec<CameraView>[] = [
-  { label: 'Position', get: (c) => `${num(c.x)},${num(c.y)}` },
-  { label: 'Augenhöhe', get: (c) => num(c.height, ' m') },
-  { label: 'Ziel', get: (c) => `${num(c.aimX)},${num(c.aimY)}` },
-  { label: 'Bildwinkel', get: (c) => num(c.fov, '°') },
+const cameraLabel = (t: Translate) => (c: CameraView) => c.label || t('diff.c.camera', 'Camera');
+const CAMERA_FIELDS = (t: Translate): FieldSpec<CameraView>[] => [
+  { label: t('diff.f.position', 'Position'), get: (c) => `${num(c.x)},${num(c.y)}` },
+  { label: t('diff.f.eyeHeight', 'Eye height'), get: (c) => num(c.height, ' m') },
+  { label: t('diff.f.target', 'Aim'), get: (c) => `${num(c.aimX)},${num(c.aimY)}` },
+  { label: t('diff.f.fov', 'Field of view'), get: (c) => num(c.fov, '°') },
 ];
 
 /** Die Ebenen-Schluessel in fester Reihenfolge — sonst wackelt die Meldung. */
 const LAYER_KEYS: LayerKey[] = [
   'fixtures', 'persons', 'trusses', 'stage', 'shapes', 'ceilings', 'walls', 'floorPlan',
 ];
-const LAYER_LABEL: Record<LayerKey, string> = {
-  fixtures: 'Leuchten', persons: 'Personen', trusses: 'Traversen', stage: 'Bühne',
-  shapes: 'Formen', ceilings: 'Decken', walls: 'Wände', floorPlan: 'Grundriss',
+const layerLabel = (k: LayerKey, t: Translate): string => {
+  switch (k) {
+    case 'fixtures': return t('diff.c.fixtures', 'Fixtures');
+    case 'persons': return t('diff.c.persons', 'People');
+    case 'trusses': return t('diff.c.trusses', 'Trusses');
+    case 'stage': return t('diff.c.stageElement', 'Stage');
+    case 'shapes': return t('diff.c.shapes', 'Shapes');
+    case 'ceilings': return t('diff.c.ceilings', 'Ceilings');
+    case 'walls': return t('diff.c.walls', 'Walls');
+    case 'floorPlan': return t('diff.c.floorPlan', 'Floor plan');
+  }
 };
-const LAYER_FIELDS: FieldSpec<Layers>[] = LAYER_KEYS.map((k) => ({
-  label: LAYER_LABEL[k],
+const LAYER_FIELDS = (t: Translate): FieldSpec<Layers>[] => LAYER_KEYS.map((k) => ({
+  label: layerLabel(k, t),
   get: (l: Layers) => {
     const info = l?.[k];
     if (!info) return '–';
-    return `${info.visible ? 'sichtbar' : 'verborgen'}, ${info.locked ? 'gesperrt' : 'frei'}`;
+    return `${info.visible ? t('diff.visible', 'visible') : t('diff.hidden', 'hidden')}, ${info.locked ? t('diff.locked', 'locked') : t('diff.unlocked', 'unlocked')}`;
   },
 }));
 
-const FLOOR_FIELDS: FieldSpec<FloorMaterial>[] = [
-  { label: 'Vorlage', get: (f) => f.preset },
-  { label: 'Farbe', get: (f) => f.color },
+const FLOOR_FIELDS = (t: Translate): FieldSpec<FloorMaterial>[] => [
+  { label: t('diff.f.preset', 'Preset'), get: (f) => f.preset },
+  { label: t('diff.f.colour', 'Colour'), get: (f) => f.color },
 ];
 
-const SUN_FIELDS: FieldSpec<SunSettings>[] = [
-  { label: 'Aktiv', get: (s) => (s.enabled ? 'ja' : 'nein') },
-  { label: 'Ort', get: (s) => `${num(s.latitude, '°')} / ${num(s.longitude, '°')}` },
-  { label: 'Datum', get: (s) => s.date || '–' },
-  { label: 'Uhrzeit', get: (s) => s.time || '–' },
-  { label: 'Nordrichtung', get: (s) => num(s.northDeg, '°') },
-  { label: 'Wetter', get: (s) => s.weather ?? 'klar' },
+const SUN_FIELDS = (t: Translate): FieldSpec<SunSettings>[] => [
+  { label: t('diff.f.active', 'Active'), get: (s) => (s.enabled ? t('doc.yes', 'yes') : t('doc.no', 'no')) },
+  { label: t('diff.f.place', 'Location'), get: (s) => `${num(s.latitude, '°')} / ${num(s.longitude, '°')}` },
+  { label: t('diff.f.date', 'Date'), get: (s) => s.date || '–' },
+  { label: t('diff.f.time', 'Time'), get: (s) => s.time || '–' },
+  { label: t('diff.f.north', 'North direction'), get: (s) => num(s.northDeg, '°') },
+  { label: t('diff.f.weather', 'Weather'), get: (s) => s.weather ?? t('diff.clear', 'clear') },
 ];
 
 const count = (d: CategoryDiff) => d.added.length + d.removed.length + d.changed.length;
@@ -329,22 +338,26 @@ export function unnamedDifferences(before: ProjectData, after: ProjectData): str
   return offen.sort();
 }
 
-export function diffProjects(before: ProjectData, after: ProjectData): ProjectDiff {
+export function diffProjects(
+  before: ProjectData,
+  after: ProjectData,
+  t: Translate = sourceText,
+): ProjectDiff {
   const d: Omit<ProjectDiff, 'total' | 'unnamed'> = {
-    fixtures: diffList(before.fixtures ?? [], after.fixtures ?? [], fixtureLabel, FIXTURE_FIELDS),
-    persons: diffList(before.persons ?? [], after.persons ?? [], personLabel, PERSON_FIELDS),
-    trusses: diffList(before.trusses ?? [], after.trusses ?? [], trussLabel, TRUSS_FIELDS),
-    walls: diffList(before.walls ?? [], after.walls ?? [], wallLabel, WALL_FIELDS),
-    stageElements: diffList(before.stageElements ?? [], after.stageElements ?? [], stageLabel, STAGE_FIELDS),
-    ceilings: diffList(before.ceilings ?? [], after.ceilings ?? [], ceilingLabel, CEILING_FIELDS),
-    shapes: diffList(before.shapes ?? [], after.shapes ?? [], shapeLabel, SHAPE_FIELDS),
-    customFixtures: diffList(before.customFixtures ?? [], after.customFixtures ?? [], customFixtureLabel, CUSTOM_FIXTURE_FIELDS),
-    fixtureGroups: diffList(before.fixtureGroups ?? [], after.fixtureGroups ?? [], groupLabel, GROUP_FIELDS),
-    scenes: diffList(before.scenes ?? [], after.scenes ?? [], sceneLabel, SCENE_FIELDS),
-    cameras: diffList(before.cameras ?? [], after.cameras ?? [], cameraLabel, CAMERA_FIELDS),
-    layers: diffSingle(before.layers, after.layers, 'layers', 'Ebenen', LAYER_FIELDS),
-    floor: diffSingle(before.floor, after.floor, 'floor', 'Boden', FLOOR_FIELDS),
-    sun: diffSingle(before.sun, after.sun, 'sun', 'Sonne', SUN_FIELDS),
+    fixtures: diffList(before.fixtures ?? [], after.fixtures ?? [], fixtureLabel, FIXTURE_FIELDS(t)),
+    persons: diffList(before.persons ?? [], after.persons ?? [], personLabel(t), PERSON_FIELDS(t)),
+    trusses: diffList(before.trusses ?? [], after.trusses ?? [], trussLabel(t), TRUSS_FIELDS(t)),
+    walls: diffList(before.walls ?? [], after.walls ?? [], wallLabel(t), WALL_FIELDS(t)),
+    stageElements: diffList(before.stageElements ?? [], after.stageElements ?? [], stageLabel(t), STAGE_FIELDS(t)),
+    ceilings: diffList(before.ceilings ?? [], after.ceilings ?? [], ceilingLabel(t), CEILING_FIELDS(t)),
+    shapes: diffList(before.shapes ?? [], after.shapes ?? [], shapeLabel(t), SHAPE_FIELDS(t)),
+    customFixtures: diffList(before.customFixtures ?? [], after.customFixtures ?? [], customFixtureLabel, CUSTOM_FIXTURE_FIELDS(t)),
+    fixtureGroups: diffList(before.fixtureGroups ?? [], after.fixtureGroups ?? [], groupLabel(t), GROUP_FIELDS(t)),
+    scenes: diffList(before.scenes ?? [], after.scenes ?? [], sceneLabel(t), SCENE_FIELDS(t)),
+    cameras: diffList(before.cameras ?? [], after.cameras ?? [], cameraLabel(t), CAMERA_FIELDS(t)),
+    layers: diffSingle(before.layers, after.layers, 'layers', t('diff.c.layers', 'Layers'), LAYER_FIELDS(t)),
+    floor: diffSingle(before.floor, after.floor, 'floor', t('diff.c.floor', 'Floor'), FLOOR_FIELDS(t)),
+    sun: diffSingle(before.sun, after.sun, 'sun', t('diff.c.sun', 'Sun'), SUN_FIELDS(t)),
   };
   const total = ALLE_KATEGORIEN.reduce((n, k) => n + count(d[k]), 0);
   return { ...d, total, unnamed: unnamedDifferences(before, after) };
@@ -366,43 +379,51 @@ export const ALLE_KATEGORIEN = [
 ] as const satisfies readonly (keyof Omit<ProjectDiff, 'total' | 'unnamed'>)[];
 
 /** Anzeigename je Kategorie — Einzahl und Mehrzahl, fuer Dialog und Zeitachse. */
-export const KATEGORIE_NAMEN: Record<(typeof ALLE_KATEGORIEN)[number], [string, string]> = {
-  fixtures: ['Leuchte', 'Leuchten'],
-  persons: ['Person', 'Personen'],
-  trusses: ['Traverse', 'Traversen'],
-  walls: ['Wand', 'Wände'],
-  stageElements: ['Bühne', 'Bühnen'],
-  ceilings: ['Decke', 'Decken'],
-  shapes: ['Form', 'Formen'],
-  customFixtures: ['Eigene Leuchte', 'Eigene Leuchten'],
-  fixtureGroups: ['Gruppe', 'Gruppen'],
-  scenes: ['Szene', 'Szenen'],
-  cameras: ['Kamera', 'Kameras'],
-  layers: ['Ebenen', 'Ebenen'],
-  floor: ['Boden', 'Boden'],
-  sun: ['Sonne', 'Sonne'],
+export const kategorieNamen = (
+  key: (typeof ALLE_KATEGORIEN)[number],
+  t: Translate = sourceText,
+): [string, string] => {
+  switch (key) {
+    case 'fixtures': return [t('diff.c.fixture', 'Fixture'), t('diff.c.fixtures', 'Fixtures')];
+    case 'persons': return [t('diff.c.person', 'Person'), t('diff.c.persons', 'People')];
+    case 'trusses': return [t('diff.c.truss', 'Truss'), t('diff.c.trusses', 'Trusses')];
+    case 'walls': return [t('diff.c.wall', 'Wall'), t('diff.c.walls', 'Walls')];
+    case 'stageElements': return [t('diff.c.stageElement', 'Stage'), t('diff.c.stageElements', 'Stages')];
+    case 'ceilings': return [t('diff.c.ceiling', 'Ceiling'), t('diff.c.ceilings', 'Ceilings')];
+    case 'shapes': return [t('diff.c.shape', 'Shape'), t('diff.c.shapes', 'Shapes')];
+    case 'customFixtures':
+      return [t('diff.c.customFixture', 'Custom fixture'), t('diff.c.customFixtures', 'Custom fixtures')];
+    case 'fixtureGroups': return [t('diff.c.group', 'Group'), t('diff.c.groups', 'Groups')];
+    case 'scenes': return [t('diff.c.scene', 'Scene'), t('diff.c.scenes', 'Scenes')];
+    case 'cameras': return [t('diff.c.camera', 'Camera'), t('diff.c.cameras', 'Cameras')];
+    case 'layers': return [t('diff.c.layers', 'Layers'), t('diff.c.layers', 'Layers')];
+    case 'floor': return [t('diff.c.floor', 'Floor'), t('diff.c.floor', 'Floor')];
+    case 'sun': return [t('diff.c.sun', 'Sun'), t('diff.c.sun', 'Sun')];
+  }
 };
 
 export const categoryCount = count;
 
 // A short human label for the change between two states (for the undo timeline
 // and the activity log). e.g. "+1 Leuchte", "Leuchte verschoben, +1 Wand".
-export function summarizeChange(before: Partial<ProjectData>, after: Partial<ProjectData>): string {
-  const d = diffProjects(before as ProjectData, after as ProjectData);
+// `null`, wenn sich nichts Erkennbares geaendert hat: frueher stand dafuer das
+// Wort „Geaendert" als Kennung da, und der Aufrufer verglich gegen den Text.
+// Gezaehlt wird ueber ALLE_KATEGORIEN, nicht ueber eine handgeschriebene Liste.
+export function summarizeChange(
+  before: Partial<ProjectData>,
+  after: Partial<ProjectData>,
+  t: Translate = sourceText,
+): string | null {
+  const d = diffProjects(before as ProjectData, after as ProjectData, t);
   const parts: string[] = [];
-  const add = (cd: CategoryDiff, sing: string, plur: string) => {
+  const geaendert = (what: string): string => format(t('diff.whatChanged', '{what} changed'), { what });
+  for (const key of ALLE_KATEGORIEN) {
+    const cd = d[key];
+    const [sing, plur] = kategorieNamen(key, t);
     if (cd.added.length) parts.push(`+${cd.added.length} ${cd.added.length === 1 ? sing : plur}`);
     if (cd.removed.length) parts.push(`−${cd.removed.length} ${cd.removed.length === 1 ? sing : plur}`);
-    if (cd.changed.length) parts.push(`${cd.changed.length} ${cd.changed.length === 1 ? sing : plur} geändert`);
-  };
-  // Alle vierzehn, aus der Liste — kein handgeschriebener Satz mehr, der
-  // beim Hinzufuegen einer Kategorie stehenbleibt. Der Not-Zweig fuer
-  // `shapes` ist damit ebenfalls weg: Formen sind jetzt eine Kategorie wie
-  // jede andere, und die Zeitachse sagt "+1 Form" statt "Form bearbeitet".
-  for (const key of ALLE_KATEGORIEN) {
-    const [sing, plur] = KATEGORIE_NAMEN[key];
-    add(d[key], sing, plur);
+    if (cd.changed.length) parts.push(geaendert(`${cd.changed.length} ${cd.changed.length === 1 ? sing : plur}`));
   }
-  if (parts.length === 0) return d.unnamed.length ? `${d.unnamed.join(', ')} geändert` : 'Geändert';
+  if (parts.length === 0) return d.unnamed.length ? geaendert(d.unnamed.join(', ')) : null;
   return parts.slice(0, 3).join(', ');
 }

@@ -42,10 +42,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  BASIS_LABEL, NO_TARGET, PREFLIGHT_HEADERS, VERDICT_LABEL,
-  preflight, preflightTable, semanticIssues,
+  issueBasisLabel, NO_TARGET, preflightHeaders, verdictLabel, preflight as preflightVon,
+  preflightTable as preflightTableVon, semanticIssues as semanticIssuesVon
 } from '../src/core/preflight.ts';
 import type { FixtureCategory, PlacedFixture, Truss } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const BASIS_LABEL = { known: issueBasisLabel('known', tDe), assumed: issueBasisLabel('assumed', tDe) };
+const PREFLIGHT_HEADERS = preflightHeaders(tDe);
+const VERDICT_LABEL = new Proxy({} as Record<string, string>, { get: (_, v) => verdictLabel(v as never, tDe) });
+const preflight = aufDeutsch(preflightVon, 4);
+const preflightTable = aufDeutsch(preflightTableVon, 1);
+const semanticIssues = aufDeutsch(semanticIssuesVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -236,10 +245,10 @@ const hat = (issues: ReturnType<typeof semanticIssues>, teil: string): boolean =
   // Aufrufform festnagelt, muss bei jedem weiteren Argument zwei Dateien
   // aendern -- und aendert dann irgendwann nur eine.
   assert.match(dialog, /preflight\(fixtures, trusses[,)]/, 'der Dialog nimmt den Bericht nicht');
-  assert.match(dialog, /verdictText\(t, bericht\.verdict\)/, 'das Urteil steht nirgends');
+  assert.match(dialog, /verdictLabel\(bericht\.verdict, t\)/, 'das Urteil steht nirgends');
   assert.match(dialog, /bericht\.assumed > 0/, 'die Annahmen bleiben unerwaehnt');
   assert.match(dialog, /i\.basis === 'assumed'/, 'die einzelne Zeile sagt ihre Grundlage nicht');
-  assert.match(dialog, /preflightTable\(bericht\)/, 'der Bericht laesst sich nicht ausgeben');
+  assert.match(dialog, /preflightTable\(bericht, t\)/, 'der Bericht laesst sich nicht ausgeben');
   // Literale i18n-Schluessel — ein Template waere fuer `i18n:check` unsichtbar.
   assert.doesNotMatch(dialog, /t\(`sch\.check\./);
 

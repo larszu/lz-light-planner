@@ -32,14 +32,15 @@
     "preview": "vite preview",
     "shots": "node scripts/render-shots.mjs",
     "electron:dev": "vite build && electron .",
-    "electron:build": "vite build && electron-builder --win",
-    "dist:win": "npm run build && electron-builder --win nsis portable --publish never",
-    "dist:mac": "npm run build && electron-builder --mac --x64 --arm64 --publish never",
+    "electron:build": "vite build && electron-builder --config electron-builder.cjs --win",
+    "dist:win": "npm run build && electron-builder --config electron-builder.cjs --win nsis portable --publish never",
+    "dist:mac": "npm run build && electron-builder --config electron-builder.cjs --mac --x64 --arm64 --publish never",
     "ios:sync": "npm run build && cap sync ios",
     "ios:open": "cap open ios",
     "ios:bilder": "node scripts/ios-bilder.mjs",
     "lint": "eslint .",
     "updates:check": "node --experimental-strip-types scripts/updates-check.ts",
+    "meter:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/subject-meter-check.ts",
     "venue:check": "node --experimental-strip-types scripts/venue-exchange-check.ts",
     "diff:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/version-diff-check.ts",
     "avplan:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/avplan-check.ts",
@@ -49,6 +50,7 @@
     "mvr:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/mvr-check.ts",
     "spec:check": "node --experimental-strip-types scripts/spec-source-check.ts",
     "ascii:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/ascii-drift-check.ts",
+    "lux:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/lux-acceptance-check.ts",
     "notes:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/work-notes-check.ts",
     "patch:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/console-patch-check.ts",
     "groups:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/fixture-groups-check.ts",
@@ -68,7 +70,7 @@
     "stamp:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/stamp-check.ts",
     "identity:check": "node --experimental-strip-types scripts/project-identity-check.ts",
     "i18n:check": "node --experimental-strip-types scripts/i18n-reachable-check.ts",
-    "lang:check": "node --experimental-strip-types scripts/quellsprache-check.ts",
+    "lang:check": "node --experimental-strip-types scripts/quellsprache-check.ts && node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/kerntexte-check.ts",
     "projektmarker:check": "node --experimental-strip-types scripts/projektmarker-check.ts",
     "ci:complete": "node --experimental-strip-types scripts/ci-runs-every-check.ts",
     "docs:check": "node --experimental-strip-types scripts/docs-reachable-check.ts",
@@ -85,6 +87,7 @@
     "dmx:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/dmx-mode-check.ts",
     "library:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/device-library-check.ts",
     "library:publish": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/library-publish.ts",
+    "image:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/image-export-check.ts",
     "plot:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/plot-page-check.ts",
     "pdf:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/pdf-table-check.ts",
     "kopfzeile:check": "node --experimental-strip-types scripts/kopfzeile-check.ts",
@@ -94,6 +97,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
+    "js-yaml": "^4.3.3",
     "pdfjs-dist": "^6.0.227",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
@@ -113,22 +117,22 @@
     "@types/suncalc": "^1.9.2",
     "@types/three": "^0.185.0",
     "@vitejs/plugin-react": "^6.0.3",
-    "electron": "^42.5.0",
-    "electron-builder": "^26.15.3",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.1",
     "eslint": "^10.6.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.3",
     "globals": "^17.7.0",
-    "js-yaml": "^4.3.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.62.0",
-    "vite": "^8.1.0"
+    "vite": "^8.4.5"
   },
   "build": {
     "appId": "com.larszumpe.lightplanner",
     "productName": "LZ Light Planner",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "publish": [
       {
@@ -163,7 +167,7 @@
           "arch": "arm64"
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
       "artifactName": "LZ-Light-Planner-${version}-${arch}.${ext}",
       "identity": "-",

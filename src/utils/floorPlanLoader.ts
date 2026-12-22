@@ -31,6 +31,11 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
 // `getViewport`), so the structural match needs this one cast.
 const pdfRenderer = pdfjsRenderer(pdfjsLib as unknown as PdfjsModul);
 
+// Long edge of a rendered PDF page, as before. The package default is 6000 px:
+// nine times the memory for a plan that is saved at 1600 px (`serializeFloorPlan`
+// in App.tsx), so the extra detail would be gone after the next load.
+const PDF_LONG_EDGE_PX = 2000;
+
 /** What is needed to render another page of a loaded PDF. The package
  *  renders from the file's bytes, so the file itself is the handle. */
 export interface PdfPlanSource {
@@ -62,7 +67,7 @@ export async function renderPdfPage(
   pdf: PdfPlanSource,
   pageIndex: number,
 ): Promise<{ src: string; image: HTMLImageElement; naturalWidth: number; naturalHeight: number }> {
-  const plan = await ladePlanDatei(pdf.file, { pdf: pdfRenderer, seite: pageIndex });
+  const plan = await ladePlanDatei(pdf.file, { pdf: pdfRenderer, pdfMaxKante: PDF_LONG_EDGE_PX, seite: pageIndex });
   const image = await loadImageEl(plan.src);
   return { src: plan.src, image, naturalWidth: plan.naturalWidth, naturalHeight: plan.naturalHeight };
 }
@@ -70,7 +75,7 @@ export async function renderPdfPage(
 /** Throws `PlanDateiFehler` (from the package) with a `code` the caller can
  *  turn into a message. */
 export async function loadFloorPlanFile(file: File): Promise<LoadedPlan> {
-  const plan = await ladePlanDatei(file, { pdf: pdfRenderer });
+  const plan = await ladePlanDatei(file, { pdf: pdfRenderer, pdfMaxKante: PDF_LONG_EDGE_PX });
   const image = await loadImageEl(plan.src);
   const isPdf = plan.art === 'pdf';
   return {

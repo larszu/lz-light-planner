@@ -46,13 +46,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ALL_FIELDS, FIELDS, NOT_SET, cell, fieldContext, type FieldId,
+  ALL_FIELDS, FIELDS, NOT_SET, cell, fieldContext as fieldContextVon, type FieldId
 } from '../src/core/reportFields.ts';
 import {
-  REPORTS, findReport, renderReport, reportGaps, reportTable,
+  REPORTS, findReport, renderReport, reportGaps as reportGapsVon, reportTable
 } from '../src/core/reportEngine.ts';
-import { scheduleTable, inventoryTable, colorTable, tableToCsv } from '../src/core/documentTables.ts';
+import {
+  scheduleTable as scheduleTableVon, inventoryTable as inventoryTableVon,
+  colorTable as colorTableVon, tableToCsv as tableToCsvVon
+} from '../src/core/documentTables.ts';
 import type { FixtureCategory, PlacedFixture, Truss } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const fieldContext = aufDeutsch(fieldContextVon, 4);
+const reportGaps = aufDeutsch(reportGapsVon, 0);
+const scheduleTable = aufDeutsch(scheduleTableVon, 1);
+const inventoryTable = aufDeutsch(inventoryTableVon, 1);
+const colorTable = aufDeutsch(colorTableVon, 1);
+const tableToCsv = aufDeutsch(tableToCsvVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -116,15 +128,15 @@ const traverse = (id: string, y: number, label: string): Truss =>
     // Jedes Blatt sagt, wozu es dient. Eine Auswahl ohne Erklaerung zwingt
     // zum Ausprobieren, und dann druckt jemand vier Blaetter, um eines zu
     // finden.
-    assert.ok(r.purpose.length > 20, `${r.id} ohne Zweck`);
-    assert.ok(r.label.length > 2, `${r.id} ohne Namen`);
+    assert.ok(r.purpose(tDe).length > 20, `${r.id} ohne Zweck`);
+    assert.ok(r.label(tDe).length > 2, `${r.id} ohne Namen`);
   }
   // Die Kennungen sind eindeutig — sonst waere `findReport` mehrdeutig und
   // zwei Blaetter schrieben in dieselbe Datei.
   assert.equal(new Set(REPORTS.map((r) => r.id)).size, REPORTS.length);
   // Jede Feld-Kennung hat eine Beschriftung und einen Zugriff.
   for (const id of ALL_FIELDS) {
-    assert.ok(FIELDS[id].label.length > 0, id);
+    assert.ok(FIELDS[id].label(tDe).length > 0, id);
     assert.equal(typeof FIELDS[id].value, 'function', id);
   }
 }
@@ -289,11 +301,11 @@ const traverse = (id: string, y: number, label: string): Truss =>
   const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
   assert.match(dialog, /renderReport\(findReport\(reportId\) \?\? REPORTS\[0\], fixtures, feldKontext\)/,
     'der Dialog rendert kein Blatt');
-  assert.match(dialog, /reportGaps\(\)/, 'die Luecken stehen nirgends');
+  assert.match(dialog, /reportGaps\(t\)/, 'die Luecken stehen nirgends');
   assert.match(dialog, /reportTable\(/, 'das Blatt laesst sich nicht ausgeben');
   // Der Zusammenhang wird EINMAL gebaut und nicht je Zeile: `fieldContext`
   // teilt den ganzen Bestand in Kreise auf.
-  assert.match(dialog, /const feldKontext = fieldContext\(fixtures, trusses, dmxProtocol, phaseTemplate\)/,
+  assert.match(dialog, /const feldKontext = fieldContext\(fixtures, trusses, dmxProtocol, phaseTemplate, t\)/,
     'der Feld-Zusammenhang fehlt oder kennt Protokoll und Vorlage nicht');
   // Und der Dialog baut die Zeilen NICHT selbst: er zeigt, was
   // `renderReport` liefert. Wer hier `bericht143.rows.map` durch eigene
@@ -307,6 +319,16 @@ const traverse = (id: string, y: number, label: string): Truss =>
 
   const pkg = JSON.parse(lies('../package.json')) as { scripts?: Record<string, string> };
   assert.ok(pkg.scripts?.['reports:check'], 'reports:check fehlt in package.json');
+}
+
+// Die Fokusliste sagt „unfocused fixtures come first". Fokussiert ist aber „ja"
+// oder leer, und Leeres stand am Ende: oben standen die fertigen Lampen.
+{
+  const def = REPORTS.find((r) => r.id === 'focus')!;
+  const rig = [1, 2, 3, 4].map((kanal) => lampe(`fokus-${kanal}`, { kanal, fokussiert: kanal % 2 === 1 }));
+  const blatt = renderReport(def, rig, fieldContext(rig, [], 'sacn', 'ABC'));
+  const reihenfolge = blatt.rows.map((z) => z[blatt.def.columns.indexOf('channel')]);
+  assert.deepEqual(reihenfolge, [2, 4, 1, 3], 'die Fokusliste beginnt nicht mit den offenen Lampen');
 }
 
 console.log('OK report-engine-check: die Blaetter sind Sichten auf ein Modell, nicht zwoelf Dokumente.');

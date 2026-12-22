@@ -39,10 +39,11 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { sourceText, type Translate } from './text';
 import type {
   Ceiling, PlacedFixture, ProjectData, StageElement, Truss, Wall,
 } from '../types';
-import { diffProjects, type FieldChange } from './diff';
+import { diffProjects, kategorieNamen, type FieldChange } from './diff';
 
 /** Die Bereiche, die zusammengeführt werden. Jeder trägt Objekte mit `id`. */
 export type MergeCategory =
@@ -52,22 +53,13 @@ export const MERGE_CATEGORIES: readonly MergeCategory[] = [
   'fixtures', 'persons', 'trusses', 'walls', 'stageElements', 'ceilings',
 ];
 
-export const CATEGORY_LABEL: Readonly<Record<MergeCategory, string>> = {
-  fixtures: 'Leuchten',
-  persons: 'Personen',
-  trusses: 'Traversen',
-  walls: 'Wände',
-  stageElements: 'Bühne',
-  ceilings: 'Decken',
-};
+export const mergeCategoryLabel = (c: MergeCategory, t: Translate = sourceText): string => kategorieNamen(c, t)[1];
 
 /** Welche Fassung gemeint ist. */
 export type MergeSide = 'mine' | 'theirs';
 
-export const SIDE_LABEL: Readonly<Record<MergeSide, string>> = {
-  mine: 'meine Fassung',
-  theirs: 'die andere Fassung',
-};
+export const sideLabel = (s: MergeSide, t: Translate = sourceText): string =>
+  (s === 'mine' ? t('merge.side.mine', 'my version') : t('merge.side.theirs', 'the other version'));
 
 export type MergeKind =
   /** Nur auf einer Seite dazugekommen. */
@@ -85,12 +77,14 @@ export type MergeKind =
    */
   | 'conflict';
 
-export const KIND_LABEL: Readonly<Record<MergeKind, string>> = {
-  added: 'hinzugefügt',
-  removed: 'gelöscht',
-  changed: 'geändert',
-  'both-same': 'beide gleich',
-  conflict: 'Konflikt',
+export const mergeKindLabel = (kind: MergeKind, t: Translate = sourceText): string => {
+  switch (kind) {
+    case 'added': return t('merge.kind.added', 'added');
+    case 'removed': return t('merge.kind.removed', 'deleted');
+    case 'changed': return t('merge.kind.changed', 'changed');
+    case 'both-same': return t('merge.kind.same', 'both the same');
+    case 'conflict': return t('merge.kind.conflict', 'conflict');
+  }
 };
 
 export interface MergeEntry {
@@ -120,12 +114,10 @@ export type MergeRefusal =
   /** Der Stand teilt mit keiner der beiden Fassungen ein einziges Objekt. */
   | 'unrelated-base';
 
-export const MERGE_REFUSAL_LABEL: Readonly<Record<MergeRefusal, string>> = {
-  'empty-base':
-    'Der gewählte Stand ist leer. Ohne einen gemeinsamen Ausgangspunkt lässt sich „neu angelegt" nicht von „gelöscht" unterscheiden.',
-  'unrelated-base':
-    'Der gewählte Stand gehört zu keiner der beiden Fassungen — kein einziges Objekt kommt darin vor. Wähle den Stand, von dem beide ausgegangen sind.',
-};
+export const mergeRefusalLabel = (r: MergeRefusal, t: Translate = sourceText): string =>
+  (r === 'empty-base'
+    ? t('merge.refusal.empty', 'The chosen version is empty. Without a common starting point, "newly added" cannot be told from "deleted".')
+    : t('merge.refusal.unrelated', 'The chosen version belongs to neither side — not a single object appears in it. Choose the version both started from.'));
 
 export interface MergePlan {
   entries: MergeEntry[];
@@ -163,9 +155,10 @@ const gleich = (a: Item | undefined, b: Item | undefined): boolean =>
 function beschreibung(
   mine: ProjectData,
   theirs: ProjectData,
+  t: Translate,
 ): Map<string, { label: string; fields: FieldChange[] }> {
   const out = new Map<string, { label: string; fields: FieldChange[] }>();
-  const d = diffProjects(mine, theirs);
+  const d = diffProjects(mine, theirs, t);
   for (const c of MERGE_CATEGORIES) {
     const cd = d[c];
     for (const x of cd.added) out.set(`${c}:${x.id}`, { label: x.label, fields: [] });
@@ -176,17 +169,18 @@ function beschreibung(
 }
 
 /** Bereiche, die dieser Abgleich nicht anfasst — und die es im Plan gibt. */
-function untouchedAreas(mine: ProjectData, theirs: ProjectData): string[] {
+function untouchedAreas(mine: ProjectData, theirs: ProjectData, t: Translate): string[] {
   const out: string[] = [];
   const da = (a: unknown[] | undefined, b: unknown[] | undefined): boolean =>
     (a?.length ?? 0) > 0 || (b?.length ?? 0) > 0;
-  if (da(mine.shapes, theirs.shapes)) out.push('Formen und Beschriftungen');
-  if (da(mine.scenes, theirs.scenes)) out.push('Szenen');
-  if (da(mine.cameras, theirs.cameras)) out.push('Kamera-Blicke');
-  if (da(mine.customFixtures, theirs.customFixtures)) out.push('eigene Gerätetypen');
-  if (da(mine.workNotes, theirs.workNotes)) out.push('Arbeits-Notizen');
-  if (da(mine.fixtureGroups, theirs.fixtureGroups)) out.push('Gruppen');
-  if (mine.floorPlan || theirs.floorPlan) out.push('Gebäudeplan');
+  if (da(mine.shapes, theirs.shapes)) out.push(t('merge.area.shapes', 'shapes and labels'));
+  if (da(mine.scenes, theirs.scenes)) out.push(t('merge.area.scenes', 'scenes'));
+  if (da(mine.cameras, theirs.cameras)) out.push(t('merge.area.cameras', 'camera views'));
+  if (da(mine.customFixtures, theirs.customFixtures)) out.push(t('merge.area.custom', 'custom fixture types'));
+  if (da(mine.workNotes, theirs.workNotes)) out.push(t('merge.area.notes', 'work notes'));
+  if (da(mine.luxSeries, theirs.luxSeries)) out.push(t('merge.area.lux', 'lux acceptance'));
+  if (da(mine.fixtureGroups, theirs.fixtureGroups)) out.push(t('merge.area.groups', 'groups'));
+  if (mine.floorPlan || theirs.floorPlan) out.push(t('merge.area.floorPlan', 'floor plan'));
   return out;
 }
 
@@ -203,6 +197,7 @@ export function mergePlan(
   base: ProjectData,
   mine: ProjectData,
   theirs: ProjectData,
+  t: Translate = sourceText,
 ): MergePlan | { refusal: MergeRefusal } {
   const baseIds = new Set<string>();
   for (const c of MERGE_CATEGORIES) for (const x of listOf(base, c)) baseIds.add(`${c}:${x.id}`);
@@ -222,19 +217,19 @@ export function mergePlan(
     return { refusal: 'unrelated-base' };
   }
 
-  const texte = beschreibung(mine, theirs);
+  const texte = beschreibung(mine, theirs, t);
   const entries: MergeEntry[] = [];
 
   for (const c of MERGE_CATEGORIES) {
     const b = byId(listOf(base, c));
     const m = byId(listOf(mine, c));
-    const t = byId(listOf(theirs, c));
-    const alle = new Set([...b.keys(), ...m.keys(), ...t.keys()]);
+    const ihre = byId(listOf(theirs, c));
+    const alle = new Set([...b.keys(), ...m.keys(), ...ihre.keys()]);
 
     for (const id of alle) {
       const inB = b.get(id);
       const inM = m.get(id);
-      const inT = t.get(id);
+      const inT = ihre.get(id);
 
       // Auf beiden Seiten unveraendert gegenueber dem Stand: nichts zu tun.
       if (gleich(inM, inT)) continue;
@@ -292,7 +287,7 @@ export function mergePlan(
     entries,
     open: entries.length,
     counts,
-    untouched: untouchedAreas(mine, theirs),
+    untouched: untouchedAreas(mine, theirs, t),
   };
 }
 

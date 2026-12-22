@@ -193,6 +193,12 @@ const uni = (values: Record<number, number>): Uint8Array => {
   close(a.aimX, 6); close(a.aimY, 3);
   const b = aimFromPanTilt({ ...f, bodyRotation: 90 }, 0, 45);
   close(b.aimX, 2); close(b.aimY, 7);
+  // Der Drehsinn: positiver Pan geht von oben gesehen gegen den Uhrzeigersinn.
+  // Pan 0 zeigt nach rechts, Pan 90 also zur Buehne hin (kleineres y im Plan).
+  const l = aimFromPanTilt(f, 90, 45);
+  close(l.aimX, 2); close(l.aimY, -1, 1e-6, 'Pan +90 dreht im Plan falsch herum');
+  const r = aimFromPanTilt(f, -90, 45);
+  close(r.aimX, 2); close(r.aimY, 7, 1e-6, 'Pan −90 dreht im Plan falsch herum');
   const c = aimFromPanTilt(f, 0, 0);
   close(c.aimX, 2); close(c.aimY, 3, 1e-3, 'Tilt 0 = senkrecht nach unten');
   const far = aimFromPanTilt(f, 0, 120);
@@ -280,6 +286,43 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   const col = decodeLook(f, uni({ 5: 40, 6: 255, 7: 255, 8: 20 }), 0)!.rgb!;
   close(col[0], 1); assert.ok(col[1] < 0.02, 'Farbrad-Platz 2 ist Rot');
   console.log('✓ GDTF: Modi, 16 bit, Bereiche, Shutter, Farbrad, Lichtdaten; Verlorenes gemeldet');
+}
+
+// ── 6b) GDTF mit Pixeln: eine Zelle beschrieben, mehrere eingebaut ─────────
+{
+  const kanal = (attr: string, offset: string, geometry: string, brk = '1') =>
+    `<DMXChannel DMXBreak="${brk}" Offset="${offset}" Geometry="${geometry}"><LogicalChannel Attribute="${attr}"><ChannelFunction Attribute="${attr}" DMXFrom="0/1"/></LogicalChannel></DMXChannel>`;
+  const zelle = (brk: string) => ['R', 'G', 'B'].map((c, i) => kanal(`ColorAdd_${c}`, String(i + 1), 'Cell', brk)).join('');
+  const verweis = (n: number, breaks: string) => `<GeometryReference Name="P${n}" Geometry="Pixel">${breaks}</GeometryReference>`;
+  const vier = (start: number, brk = 1) => [0, 1, 2, 3].map((n) => verweis(n, `<Break DMXBreak="${brk}" DMXOffset="${start + n * 3}"/>`)).join('');
+  const datei = (modi: string, bars: string) => gdtfFromXml(`<GDTF><FixtureType Name="Bar" Manufacturer="Acme"><Geometries>
+    ${bars}<Geometry Name="Pixel"><Beam Name="Cell"/></Geometry></Geometries><DMXModes>${modi}</DMXModes></FixtureType></GDTF>`, 'bar.gdtf');
+  const modus = (name: string, geometry: string, kanaele: string) => `<DMXMode Name="${name}" Geometry="${geometry}"><DMXChannels>${kanaele}</DMXChannels></DMXMode>`;
+  const bar = (name: string, refs: string) => `<Geometry Name="${name}">${refs}</Geometry>`;
+
+  // 1 Dimmer und 4 × RGB: 13 Kanaele. Vorher: „13ch" mit einem Kanal.
+  const g = datei(modus('13ch', 'A', zelle('Overwrite') + kanal('Dimmer', '1', 'A')) + modus('12ch', 'B', zelle('Overwrite')) + modus('12b', 'B', zelle('1')),
+    bar('A', vier(2)) + bar('B', vier(1)));
+  assert.deepEqual(g.modes.map((m) => [m.name, m.channels, m.layout!.length]), [['13ch', 13, 13], ['12ch', 12, 12], ['12b', 12, 12]]);
+  assert.deepEqual(g.warnings, [], 'eine Pixelleiste ist kein Verlust');
+  const [m13] = g.modes;
+  assert.equal(m13!.layout![0]!.attribute, 'dimmer', 'der Master steht vor den Zellen');
+  assert.deepEqual([...m13!.layout!].map((c) => c.offset).sort((a, b) => a - b), Array.from({ length: 13 }, (_, i) => i), 'jeder Kanal genau einmal');
+  assert.deepEqual(m13!.layout!.filter((c) => c.attribute === 'green').map((c) => c.offset), [2, 5, 8, 11]);
+  assert.equal(m13!.layout!.find((c) => c.offset === 12)!.label, 'ColorAdd_B 4');
+
+  // Zellen auf einem zweiten Eingang: eigene Startadresse, gemeldet.
+  const zwei = datei(modus('Pixel', 'A', kanal('Dimmer', '1', 'A') + zelle('Overwrite')), bar('A', vier(1, 2)));
+  assert.equal(zwei.modes[0]!.channels, 1);
+  assert.deepEqual(zwei.warnings, ['Pixel: 12 channel(s) on a second DMX break ignored']);
+
+  // Ohne lesbare Adresse ist der Fussabdruck unbekannt: der Modus bleibt weg, mit Meldung.
+  const ohne = datei(modus('X', 'A', kanal('Dimmer', '1', 'A') + zelle('Overwrite')) + modus('Y', 'A', kanal('Dimmer', '1', 'A')) + modus('Z', 'A', kanal('Dimmer', '', 'A')), bar('A', ''));
+  assert.deepEqual(ohne.modes.map((m) => m.name), ['Y']);
+  assert.deepEqual(ohne.warnings, ['X: left out, 3 channel(s) without a readable address', 'Z: left out, no channel with an address']);
+  const leer = datei(modus('X', 'A', zelle('Overwrite')), bar('A', verweis(0, '')));
+  assert.deepEqual([leer.modes.length, leer.warnings.length], [0, 2]);
+  console.log('✓ GDTF-Pixel: jede Zelle zaehlt mit eigener Adresse, der Master steht vorn, Unlesbares wird genannt');
 }
 
 // ── 7) GDTF als Datei (ZIP, deflate) ──────────────────────────────────────

@@ -31,7 +31,7 @@ export async function saveBlobToFile(blob: Blob, suggestedName: string, accept?:
     try {
       const handle = await picker({
         suggestedName,
-        types: accept ? [{ description: 'Datei', accept }] : undefined,
+        types: accept ? [{ accept }] : undefined,
       });
       const writable = await handle.createWritable();
       await writable.write(blob);
@@ -114,7 +114,7 @@ export async function openTextFile(accept?: AcceptMap): Promise<{ name: string; 
   const picker = (window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<FileHandleLike[]> }).showOpenFilePicker;
   if (picker) {
     try {
-      const [handle] = await picker({ types: accept ? [{ description: 'Datei', accept }] : undefined, multiple: false });
+      const [handle] = await picker({ types: accept ? [{ accept }] : undefined, multiple: false });
       const file = await handle.getFile();
       return { name: file.name, text: await file.text() };
     } catch (err) {

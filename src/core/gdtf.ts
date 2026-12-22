@@ -104,8 +104,10 @@ function readChannel(
   ch: XmlEl,
   wheels: Map<string, (number[] | undefined)[]>,
   warnings: Set<string>,
+  /** Verschiebung durch den Geometrie-Verweis: 0 beim ersten Pixel auf Adresse 1. */
+  shift = 0,
 ): DmxChannel | null {
-  const offsets = (ch.attrs.Offset ?? '').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1);
+  const offsets = (ch.attrs.Offset ?? '').split(',').map((s) => Number(s.trim())).filter((n) => n >= 1).map((n) => n + shift);
   if (offsets.length === 0) return null; // virtueller Kanal ohne Adresse
   const logical = kid(ch, 'LogicalChannel');
   const fns = spans(kids(logical, 'ChannelFunction').map((fn) => ({ fn, from: dmxFraction(fn.attrs.DMXFrom) })));
@@ -165,6 +167,45 @@ function readChannel(
   return out;
 }
 
+/** Ein Geometrie-Verweis (`<GeometryReference>`): eine Stelle, an der ein Pixel sitzt. */
+interface PixelRef { target: string; breaks: { number: string; offset: number }[] }
+
+/** DMXAddress: „17" oder „1.17" (Universe.Adresse). */
+const dmxOffset = (s: string | undefined): number => {
+  const m = /^(?:(\d+)\.)?(\d+)$/.exec((s ?? '1').trim());
+  return m ? (Math.max(1, Number(m[1] ?? 1)) - 1) * 512 + Number(m[2]) : NaN;
+};
+
+/**
+ * Wo ein Kanal liegt.
+ *
+ * Ein Geraet mit vielen gleichen Zellen beschreibt EINE Zelle und verweist fuer
+ * jede Stelle darauf. Die Kanaele der Zelle stehen dann einmal in der Datei und
+ * belegen je Verweis eigene Adressen: Offset des Kanals + Offset des Verweises.
+ * `DMXBreak="Overwrite"` heisst, dass der Verweis auch den Break festlegt.
+ *
+ * Bis dahin zaehlte jeder solche Kanal gar nicht oder nur einmal: eine Leiste
+ * mit 13 Kanaelen kam als Geraet mit einem Kanal an, und die Adressen dahinter
+ * ueberlappten.
+ */
+function pixelRefs(ft: XmlEl, modeGeometry: string | undefined): { refs: PixelRef[]; ownerOf: (geometry: string) => string | undefined } {
+  const tops = kid(ft, 'Geometries')?.children ?? [];
+  const owner = new Map<string, string>();
+  const walk = (el: XmlEl, visit: (e: XmlEl) => void): void => { visit(el); el.children.forEach((c) => walk(c, visit)); };
+  // Die Zelle der eigenen Basis geht vor: Namen sind eindeutig, aber nicht jede Datei haelt sich daran.
+  for (const top of tops) walk(top, (e) => { if (e.attrs.Name && !owner.has(e.attrs.Name)) owner.set(e.attrs.Name, top.attrs.Name ?? ''); });
+  const refs: PixelRef[] = [];
+  const base = tops.find((e) => e.attrs.Name === modeGeometry);
+  for (const top of base ? [base] : tops) walk(top, (e) => {
+    if (e.tag !== 'GeometryReference') return;
+    refs.push({
+      target: e.attrs.Geometry ?? '',
+      breaks: kids(e, 'Break').map((b) => ({ number: (b.attrs.DMXBreak ?? '1').trim(), offset: dmxOffset(b.attrs.DMXOffset) })),
+    });
+  });
+  return { refs, ownerOf: (g) => owner.get(g) };
+}
+
 export function gdtfFromXml(xml: string, fileName = ''): GdtfImport {
   const doc = parseXml(xml);
   const ft = find(doc, 'FixtureType');
@@ -179,16 +220,41 @@ export function gdtfFromXml(xml: string, fileName = ''): GdtfImport {
   const modes: DmxMode[] = [];
   const seen = new Set<string>();
   for (const m of kids(kid(ft, 'DMXModes'), 'DMXMode')) {
-    const layout: DmxChannel[] = [];
-    let otherBreaks = 0;
-    for (const ch of kids(kid(m, 'DMXChannels'), 'DMXChannel')) {
-      if ((ch.attrs.DMXBreak ?? '1') !== '1') { otherBreaks++; continue; }
-      const c = readChannel(ch, wheels, warnings);
-      if (c) layout.push(c);
-    }
-    if (layout.length === 0) continue;
     const name = m.attrs.Name ?? `Mode ${modes.length + 1}`;
+    const { refs, ownerOf } = pixelRefs(ft, m.attrs.Geometry);
+    // Erst das Geraet selbst, dann die Zellen: `decodeLook` nimmt je Attribut
+    // den ersten Kanal, und das soll der Master sein.
+    const own: DmxChannel[] = [];
+    const cells: DmxChannel[] = [];
+    let otherBreaks = 0;
+    let lost = 0;
+    for (const ch of kids(kid(m, 'DMXChannels'), 'DMXChannel')) {
+      const wanted = (ch.attrs.DMXBreak ?? '1').trim();
+      const overwrite = wanted.toLowerCase() === 'overwrite';
+      const owner = ownerOf(ch.attrs.Geometry ?? '');
+      const at = owner == null || owner === m.attrs.Geometry ? [] : refs.filter((r) => r.target === owner);
+      if (at.length === 0) {
+        if (!readChannel(ch, wheels, new Set())) continue; // virtueller Kanal
+        if (overwrite) { lost++; continue; }
+        if (wanted !== '1') { otherBreaks++; continue; }
+        own.push(readChannel(ch, wheels, warnings)!);
+        continue;
+      }
+      at.forEach((ref, cell) => {
+        const brk = overwrite ? ref.breaks[ref.breaks.length - 1] : ref.breaks.find((b) => b.number === wanted) ?? { number: wanted, offset: 1 };
+        const c = readChannel(ch, wheels, warnings, (brk?.offset ?? 1) - 1);
+        if (!c) return;
+        if (!brk || !Number.isFinite(brk.offset)) { lost++; return; }
+        if (brk.number !== '1') { otherBreaks++; return; }
+        cells.push({ ...c, label: `${c.label ?? ''} ${cell + 1}`.trim() });
+      });
+    }
+    // Fehlt von einem Kanal die Adresse, ist der Fussabdruck nicht bekannt. Ein
+    // zu kleiner liesse die naechste Lampe auf seine Kanaele patchen.
+    if (lost > 0) { warnings.add(`${name}: left out, ${lost} channel(s) without a readable address`); continue; }
+    const layout = [...own, ...cells];
     if (otherBreaks > 0) warnings.add(`${name}: ${otherBreaks} channel(s) on a second DMX break ignored`);
+    if (layout.length === 0) { warnings.add(`${name}: left out, no channel with an address`); continue; }
     let id = slug(name);
     while (seen.has(id)) id += '-2';
     seen.add(id);

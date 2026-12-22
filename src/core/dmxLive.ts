@@ -15,7 +15,8 @@
 // - Shutter: nur offen/zu, und nur mit Bereichen (aus GDTF oder von Hand).
 //   Strobe wird nicht abgespielt.
 // - Pan/Tilt: Nullstellung = Kopf haengt senkrecht nach unten, Pan 0 zeigt in
-//   Richtung der Gehaeusedrehung. Ein Strahl ueber 85° wird auf 85° begrenzt,
+//   Richtung der Gehaeusedrehung. Positiver Pan dreht von oben gesehen GEGEN
+//   den Uhrzeigersinn (GDTF: rechtshaendig, Pan um z). Ein Strahl ueber 85° wird auf 85° begrenzt,
 //   sonst laege der Zielpunkt im Unendlichen.
 //
 // REIN: keine Datei, kein Netz, keine Uhr.
@@ -140,10 +141,15 @@ export const MAX_TILT_DEG = 85;
  * Zielpunkt auf dem Boden aus Pan/Tilt. Tilt 0 = senkrecht nach unten; Pan 0
  * zeigt in Richtung `bodyRotation` (Grad, Plan-Koordinaten wie die
  * Gehaeusedrehung).
+ *
+ * Das Minus: GDTF dreht rechtshaendig um die Senkrechte, positiver Pan geht von
+ * oben gesehen gegen den Uhrzeigersinn. Im Plan zeigt y nach unten, dort waechst
+ * ein Winkel IM Uhrzeigersinn. Ohne das Minus schwenkte der Kopf im Plan nach
+ * links, wenn er auf der Buehne nach rechts geht.
  */
 export function aimFromPanTilt(f: PlacedFixture, pan: number, tilt: number): { aimX: number; aimY: number } {
   const t = Math.max(-MAX_TILT_DEG, Math.min(MAX_TILT_DEG, tilt)) * Math.PI / 180;
-  const heading = (f.bodyRotation + pan) * Math.PI / 180;
+  const heading = (f.bodyRotation - pan) * Math.PI / 180;
   const dist = Math.max(0.01, f.mountingHeight) * Math.tan(t);
   return { aimX: f.x + dist * Math.cos(heading), aimY: f.y + dist * Math.sin(heading) };
 }

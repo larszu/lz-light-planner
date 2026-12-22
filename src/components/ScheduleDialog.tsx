@@ -5,20 +5,20 @@ import { documentFingerprint, stampForStand, type DocumentStamp } from '../core/
 import { colorTable, gelCodes, inventoryTable, scheduleOrder, scheduleTable, tableToCsv, type DocumentTable } from '../core/documentTables';
 import { tableToPdfBlob } from '../utils/pdfTable';
 import {
-  RETURN_KIND_LABEL, parseConsolePatch, patchReturn, returnFindings, returnTable,
+  returnKindLabel, parseConsolePatch, patchReturn, returnFindings, returnTable,
   type PatchReturn,
 } from '../core/consolePatch';
 import { versionsFor } from '../utils/versionStore';
 import { rigCheck, issueCounts } from '../core/rigCheck';
 import {
-  preflight, preflightTable, type PreflightVerdict,
+  preflight, preflightTable, verdictLabel,
 } from '../core/preflight';
 import {
-  NO_READING, PROTOCOL_LABEL, UNIVERSE_HEADERS, artnetReading, readingsDiverge, sacnReading,
-  universeReading, universeReadings, universeTable, type DmxProtocol, type UniverseReading,
+  PROTOCOL_LABEL, universeHeaders, artnetReading, readingsDiverge, sacnReading,
+  universeReading, universeReadings, universeTable, type DmxProtocol,
 } from '../core/universeIdentity';
 import {
-  CIRCUIT_HEADERS, PHASE_HEADERS, PHASE_LABEL, TEMPLATE_LABEL, circuitLabel, circuitTable,
+  PHASE_LABEL, templateLabel, circuitLabel, circuitTable,
   distributionFor, phaseTable, type PhaseTemplate,
 } from '../core/powerDistribution';
 import { fieldContext } from '../core/reportFields';
@@ -30,17 +30,17 @@ import {
   type ConsoleTarget, type DropReason,
 } from '../core/consoleExport';
 import {
-  CABLE_HEADERS, KIND_LABEL, LENGTH_BASIS_NOTE, cableGaps, cableRuns, cableTable, cableTotals,
+  LENGTH_BASIS_NOTE, cableGaps, cableRuns, cableTable, cableTotals, runKindLabel,
 } from '../core/rigCables';
 import { shopOrder, shopOrderGaps, shopOrderTable, type ShopGapKind } from '../core/shopOrder';
 import {
-  FIT_BASIS_NOTE, LABEL_DEFS, PADDING_MM, STOCKS, findLabelDef, findStock, labelSheet,
+  fitBasisNote, LABEL_DEFS, PADDING_MM, STOCKS, findLabelDef, findStock, labelSheet,
 } from '../core/labelSheet';
 import { useInventoryStore } from '../inventory/store';
 import { photometricReport, type EvalArea, type PhotometricReport } from '../core/photometrics';
 import { buildMvr } from '../core/mvrExport';
 import {
-  groupTable, mvrOmissions, resolveGroups, UNNAMED_GROUP, type OmissionKind,
+  groupTable, mvrOmissions, resolveGroups, unnamedGroup, type OmissionKind,
 } from '../core/fixtureGroups';
 import { gdtfSpecNames } from '../core/mvrIdentity';
 import { groupNotes, staleNotes } from '../core/workNotes';
@@ -48,7 +48,8 @@ import { gelLibrary } from '../core/gelLibrary';
 import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
 import Icon from './Icon';
 import type { IconName } from './Icon';
-import { useTranslation, format } from '../i18n';
+import { useTranslation, format, translate } from '../i18n';
+import type { Translate } from '../core/text';
 import { downloadBlob } from '../utils/fileSave';
 
 interface Props {
@@ -95,17 +96,17 @@ interface Props {
 }
 
 type Tab = 'list' | 'magic' | 'focus' | 'notes' | 'papers' | 'check' | 'return' | 'photo' | 'load' | 'export';
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'list', label: 'Geräteliste & Patch', icon: 'schedule' },
-  { id: 'magic', label: 'Magic Sheet', icon: 'grid' },
-  { id: 'focus', label: 'Fokus', icon: 'autolight' },
-  { id: 'notes', label: 'Notizen', icon: 'tag' },
-  { id: 'papers', label: 'Papiere', icon: 'schedule' },
-  { id: 'check', label: 'Prüfung', icon: 'check' },
-  { id: 'return', label: 'Rückweg vom Pult', icon: 'import' },
-  { id: 'photo', label: 'Photometrie', icon: 'heatmap' },
-  { id: 'load', label: 'Last & Strom', icon: 'truss' },
-  { id: 'export', label: 'Export', icon: 'export' },
+const TABS: { id: Tab; icon: IconName }[] = [
+  { id: 'list', icon: 'schedule' },
+  { id: 'magic', icon: 'grid' },
+  { id: 'focus', icon: 'autolight' },
+  { id: 'notes', icon: 'tag' },
+  { id: 'papers', icon: 'schedule' },
+  { id: 'check', icon: 'check' },
+  { id: 'return', icon: 'import' },
+  { id: 'photo', icon: 'heatmap' },
+  { id: 'load', icon: 'truss' },
+  { id: 'export', icon: 'export' },
 ];
 
 // Bedarf 139 — dasselbe Muster wie `tabLabel` darunter, aus demselben Grund:
@@ -113,21 +114,13 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 // `t(\`sch.exp.omit.${kind}\`)` waere fuer den Guard unsichtbar, und die
 // englische Fassung fehlte, ohne dass es jemand meldet.
 // Bedarf 142 — literale Schluessel, damit `i18n:check` das Urteil sieht.
-const verdictText = (t: (k: string, de: string) => string, v: PreflightVerdict): string => {
-  switch (v) {
-    case 'blocked': return t('sch.check.blocked', 'Not like this \u2014 at least one error');
-    case 'unknown': return t('sch.check.unknown', 'Cannot be judged \u2014 figures are missing');
-    case 'check': return t('sch.check.check', 'Look through');
-    case 'ready': return t('sch.check.ready', 'Ready');
-  }
-};
-
-const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
+const omissionNoun = (t: Translate, kind: OmissionKind): string => {
   switch (kind) {
     case 'addresses': return t('sch.exp.omit.addresses', 'fixture(s) without a DMX address');
     case 'badAddresses': return t('sch.exp.omit.badAddresses', 'fixture(s) with an address that does not fit into the file');
     case 'channels': return t('sch.exp.omit.channels', 'fixture(s) without a channel');
     case 'badChannels': return t('sch.exp.omit.badChannels', 'fixture(s) with a channel that does not fit into the file');
+    case 'gdtf': return t('sch.exp.omit.gdtf', 'fixture type(s) without a GDTF file');
     case 'trusses': return t('sch.exp.omit.trusses', 'truss(es)');
     case 'groups': return t('sch.exp.omit.groups', 'group(s)');
     case 'gels': return t('sch.exp.omit.gels', 'fixture(s) with gel');
@@ -139,12 +132,13 @@ const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind):
   }
 };
 
-const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
+const omissionNote = (t: Translate, kind: OmissionKind): string => {
   switch (kind) {
     case 'addresses': return t('sch.exp.omitNote.addresses', 'The file gives them no address either. Enter a universe and an address (for a fixture on a dimmer, the address of the dimmer), or patch them in the other program.');
     case 'badAddresses': return t('sch.exp.omitNote.badAddresses', 'The file gives them no address. It only takes universe 1 to 63999 and address 1 to 512. Universe 0 exists in Art-Net, but not in MVR. Correct a typing error here, otherwise patch these fixtures in the other program.');
     case 'channels': return t('sch.exp.omitNote.channels', 'MVR needs a number for every fixture. These get free numbers after your highest channel, and they can change with the next export. Give out channels before you work with the file in the other program.');
     case 'badChannels': return t('sch.exp.omitNote.badChannels', 'MVR only takes whole numbers, here from 0 to 999999999. These fixtures get a free number after your highest channel instead.');
+    case 'gdtf': return t('sch.exp.omitNote.gdtf', 'The file only names the type. If the other program does not know it, it shows a placeholder: choose the type there again.');
     case 'trusses': return t('sch.exp.omitNote.trusses', 'This export only holds the fixtures. The trusses are not in the file.');
     case 'rotations': return t('sch.exp.omitNote.rotations', 'The file says where a fixture hangs and where it points, not how its body is turned around the beam. Turn oval beams and barn doors again in the other program.');
     case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number becomes 0. The full label stays at the start of the name.');
@@ -158,18 +152,7 @@ const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind):
 
 // Die Universe-Tabelle geht auch als CSV hinaus und hat dafuer ihre eigenen
 // Texte (`universeTable`). Auf dem Schirm steht die Sprache des Nutzers.
-const readingText = (t: (k: string, de: string) => string, reading: string): string =>
-  (reading === NO_READING ? t('sch.uni.noReading', 'not possible') : reading);
-
-const universeProblem = (t: (k: string, de: string) => string, r: UniverseReading): string | null => {
-  if (!r.problem) return null;
-  if (!Number.isInteger(r.value)) return t('sch.uni.notWhole', 'Not a whole number \u2014 a universe has no decimals.');
-  return r.protocol === 'artnet'
-    ? t('sch.uni.artnetRange', 'Art-Net only has port addresses from 0 to 32767 (Net 0-127, Sub-Net 0-15, Universe 0-15).')
-    : t('sch.uni.sacnRange', 'sACN only has universes from 1 to 63999.');
-};
-
-const ratingText = (t: (k: string, de: string) => string, rating: PhotometricReport['rating']): string => {
+const ratingText = (t: Translate, rating: PhotometricReport['rating']): string => {
   switch (rating) {
     case 'gut': return t('sch.photo.good', 'good');
     case 'akzeptabel': return t('sch.photo.acceptable', 'acceptable');
@@ -177,28 +160,28 @@ const ratingText = (t: (k: string, de: string) => string, rating: PhotometricRep
   }
 };
 
-const shopGapName = (t: (k: string, de: string) => string, kind: ShopGapKind): string => {
+const shopGapName = (t: Translate, kind: ShopGapKind): string => {
   switch (kind) {
     case 'gobos': return t('sch.exp.shopGap.gobos', 'Gobos / templates');
     case 'infrastructure': return t('sch.exp.shopGap.infrastructure', 'Infrastructure with connector details');
   }
 };
 
-const consoleName = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+const consoleName = (t: Translate, target: ConsoleTarget): string => {
   switch (target) {
     case 'eos-lightwright': return t('sch.exp.consoleName.eos', 'ETC Eos (Lightwright import, .txt)');
     case 'csv': return t('sch.exp.consoleName.csv', 'CSV (lowest common denominator)');
   }
 };
 
-const consoleNote = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+const consoleNote = (t: Translate, target: ConsoleTarget): string => {
   switch (target) {
     case 'eos-lightwright': return t('sch.exp.consoleNote.eos', 'Separated by tabs, Windows line endings (CRLF), file name ending in .txt: Eos accepts the file this way only. Eos also takes ONLY rows whose device type is in its own library. This computer cannot know which ones those are.');
     case 'csv': return t('sch.exp.consoleNote.csv', 'Separated by commas, with CRLF line endings, not by the semicolon of a German Excel file: a machine reads this file, not a spreadsheet.');
   }
 };
 
-const dropNote = (t: (k: string, de: string) => string, reason: DropReason): string => {
+const dropNote = (t: Translate, reason: DropReason): string => {
   switch (reason) {
     case 'no-channel': return t('sch.exp.consoleDrop.channel', 'no channel number \u2013 the console finds fixtures by their channel');
     case 'no-address': return t('sch.exp.consoleDrop.address', 'no DMX address \u2013 there is nothing to patch');
@@ -210,7 +193,7 @@ const dropNote = (t: (k: string, de: string) => string, reason: DropReason): str
 // nur literale Aufrufe, und ein dynamisch gebauter Schluessel faellt ihm
 // durch (gemessen in light#66 an `tool.stage`, das deshalb deutsch im
 // englischen Woerterbuch stand).
-const tabLabel = (t: (k: string, de: string) => string, id: Tab): string => {
+const tabLabel = (t: Translate, id: Tab): string => {
   switch (id) {
     case 'list': return t('sch.tab.list', 'Schedule & patch');
     case 'magic': return t('sch.tab.magic', 'Magic sheet');
@@ -230,6 +213,12 @@ const cssRgb = (rgb: [number, number, number]) => `rgb(${rgb[0]},${rgb[1]},${rgb
 const gelSwatch = (type: string): string =>
   type === 'CTO' ? '#f0a35e' : type === 'CTB' ? '#7fb6f0'
     : (type === 'frost' || type === 'diffusion') ? '#e8ecf2' : '#9aa7b6';
+
+/** Ein Blatt: dieselbe Tabelle in der Sprache, die `t` liefert. */
+type Blatt = (fixtures: PlacedFixture[], t: Translate) => DocumentTable;
+
+/** Die eine Fassung, aus der Fingerabdruecke gerechnet werden (siehe `stempel`). */
+const stempelText: Translate = (key, en) => translate('de', key, en);
 
 function triggerDownload(blob: Blob, filename: string) {
   void downloadBlob(blob, filename);
@@ -294,11 +283,11 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // BEDARF 147 — das Protokoll geht MIT in die Pruefung. Ohne es liesse sich
   // nicht sagen, ob „Universe 40000" eine gueltige sACN-Zahl oder eine
   // unmoegliche Art-Net-Port-Address ist, und der Bericht schwiege zu beidem.
-  const bericht = preflight(fixtures, trusses, dmxProtocol, phaseTemplate);
+  const bericht = preflight(fixtures, trusses, dmxProtocol, phaseTemplate, t);
   const issues = bericht.issues;
   const ic = { errors: bericht.counts.error, warnings: bericht.counts.warning, infos: bericht.counts.info };
   const photo = photometricReport(fixtures, walls, ceilings, area);
-  const loads = trussLoads(fixtures, trusses);
+  const loads = trussLoads(fixtures, trusses, t);
   const circuits = circuitBreakdown(fixtures);
   // BEDARF 141 — die Kreise auf Distros, Ausgaenge und Phasen, in
   // Steckreihenfolge. Beide Zahlen — die gerechnete und die angenommene —
@@ -311,14 +300,14 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // BEDARF 147 — die Universes des Plans mit BEIDEN Lesarten. Eine Zeile je
   // Universe, sortiert nach der Zahl und nicht nach der Reihenfolge der
   // Leuchten: sonst saehe dasselbe Blatt zweimal anders aus.
-  const lesarten = universeReadings(fixtures.map((f) => f.universe), dmxProtocol);
+  const lesarten = universeReadings(fixtures.map((f) => f.universe), dmxProtocol, t);
 
   // BEDARF 143 — der Zusammenhang fuer die Felder, EINMAL gebaut und nicht je
   // Zeile: `distributionFor` teilt den ganzen Bestand in Kreise auf, und wer
   // das je Zeile taete, bekaeme bei n Leuchten n Verteilungen.
-  const feldKontext = fieldContext(fixtures, trusses, dmxProtocol, phaseTemplate);
+  const feldKontext = fieldContext(fixtures, trusses, dmxProtocol, phaseTemplate, t);
   const bericht143 = renderReport(findReport(reportId) ?? REPORTS[0], fixtures, feldKontext);
-  const luecken = reportGaps();
+  const luecken = reportGaps(t);
 
   // BEDARF 146 — was die Pult-Datei enthalten WIRD, und was nicht. Vor dem
   // Speichern, nicht danach: „rather than letting the user discover it at
@@ -330,7 +319,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // Scheinwerfer steht dort einmal, egal in wie vielen Plaenen er vorkommt.
   const lagerBestand = useInventoryStore((st) => st.items);
   const bestellung = shopOrder(fixtures, lagerBestand);
-  const bestellLuecken = shopOrderGaps(fixtures);
+  const bestellLuecken = shopOrderGaps(fixtures, t);
 
   // BEDARF 148 — der Etikettensatz. Die Felder kommen aus DEMSELBEN Katalog
   // wie die Blaetter (Bedarf 143): am Verteiler klebt dann dieselbe
@@ -340,7 +329,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   const etiketten = labelSheet(etikettenArt, fixtures, feldKontext, bogen, labelStart);
 
   const ordered = scheduleOrder(fixtures);
-  const safe = (projectName || 'lichtplan').replace(/[^\w.-]+/g, '_');
+  const safe = (projectName || t('sch.file.plan', 'light-plan')).replace(/[^\w.-]+/g, '_');
 
   /**
    * Stempel fuer eine dieser Listen (ADR-004).
@@ -355,20 +344,27 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
    * Revision und behauptet keine Abweichung (Regel 2): kein Bezugspunkt, keine
    * Aussage.
    */
-  const stempel = (tabelle: (f: PlacedFixture[]) => DocumentTable): DocumentStamp => {
+  const stempel = (tabelle: Blatt): DocumentStamp => {
     const stand = versionsFor(projectId)[0];
-    const fp = (t: DocumentTable) => documentFingerprint(t.header, t.rows);
+    // Der Fingerabdruck gilt dem INHALT und haengt deshalb nicht an der
+    // eingestellten Sprache: gerechnet wird immer die deutsche Fassung. Sie ist
+    // die, mit der alle frueheren Blaetter gedruckt wurden — jede andere Wahl
+    // meldete ein Blatt von gestern als abweichend (ADR-004, #201).
+    const fp = (fs: PlacedFixture[]) => {
+      const tb = tabelle(fs, stempelText);
+      return documentFingerprint(tb.header, tb.rows);
+    };
     return stampForStand({
-      project: projectName || 'Lichtplan',
-      current: fp(tabelle(fixtures)),
-      committed: stand ? { label: stand.label, fingerprint: fp(tabelle(stand.doc.fixtures ?? [])) } : undefined,
+      project: projectName || t('plot.title', 'Light plan'),
+      current: fp(fixtures),
+      committed: stand ? { label: stand.label, fingerprint: fp(stand.doc.fixtures ?? []) } : undefined,
       now: new Date(),
     });
   };
 
   /** Eine Liste als CSV, mit Stempel-Fusszeile. */
-  const exportTable = (dateiname: string, tabelle: (f: PlacedFixture[]) => DocumentTable) =>
-    downloadCsv(dateiname, tableToCsv(tabelle(fixtures), stempel(tabelle)));
+  const exportTable = (dateiname: string, tabelle: Blatt) =>
+    downloadCsv(dateiname, tableToCsv(tabelle(fixtures, t), stempel(tabelle), t));
 
   // ─── DIESELBE LISTE, GESETZT ──────────────────────────────────────────────
   //
@@ -383,42 +379,43 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   const exportTablePdf = (
     dateiname: string,
     titel: string,
-    tabelle: (f: PlacedFixture[]) => DocumentTable,
+    tabelle: Blatt,
     untertitel?: string,
   ) => {
-    const tb = tabelle(fixtures);
+    const tb = tabelle(fixtures, t);
     triggerDownload(
       tableToPdfBlob({ header: tb.header, rows: tb.rows }, {
         title: titel,
         subtitle: untertitel,
         stamp: stempel(tabelle),
+        t,
       }),
       dateiname,
     );
   };
 
   const exportSchedule = () => exportTable('instrument-schedule.csv', scheduleTable);
-  const exportInventory = () => exportTable('geraeteliste.csv', inventoryTable);
-  const exportColors = () => exportTable('farbliste.csv', colorTable);
+  const exportInventory = () => exportTable(`${t('sch.file.inventory', 'equipment-list')}.csv`, inventoryTable);
+  const exportColors = () => exportTable(`${t('sch.file.colours', 'colour-list')}.csv`, colorTable);
   // Bedarf 147 — das Universe-Blatt geht denselben Weg wie die anderen
   // Listen und traegt damit denselben Stempel (ADR-004): wer es ausdruckt und
   // ans Gateway mitnimmt, sieht, aus welchem Stand es stammt.
   // Bedarf 141 — die Kreis-Liste ist eines der zwoelf Blaetter aus Bedarf 143
   // und das erste, das ohne die Phasen-Zuordnung gar nicht schreibbar war.
   const exportCircuits = () => exportTable(
-    'kreisliste.csv',
-    (fs: PlacedFixture[]) => circuitTable(distributionFor(fs, phaseTemplate)),
+    `${t('sch.file.circuits', 'circuit-list')}.csv`,
+    (fs, tr) => circuitTable(distributionFor(fs, phaseTemplate), tr),
   );
 
   // BEDARF 140 — die Kabelliste. Sie geht denselben Weg wie die anderen
   // Blaetter und traegt damit denselben Stempel (ADR-004): das Blatt, das am
   // Ladetag in der Kiste liegt, sagt, aus welchem Stand es stammt.
-  const kabelWege = cableRuns(fixtures, trusses, phaseTemplate);
+  const kabelWege = cableRuns(fixtures, trusses, phaseTemplate, t);
   const kabelSummen = cableTotals(kabelWege);
-  const kabelLuecken = cableGaps(fixtures, kabelWege);
+  const kabelLuecken = cableGaps(fixtures, kabelWege, t);
   const exportCables = () => exportTable(
-    'kabelliste.csv',
-    (fs: PlacedFixture[]) => cableTable(cableRuns(fs, trusses, phaseTemplate)),
+    `${t('sch.file.cables', 'cable-list')}.csv`,
+    (fs, tr) => cableTable(cableRuns(fs, trusses, phaseTemplate, tr), tr),
   );
 
   // Bedarf 143 — jedes Blatt geht denselben Weg und traegt denselben Stempel.
@@ -426,8 +423,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // Datei ueberschreiben.
   const exportReport = () => {
     const def = findReport(reportId) ?? REPORTS[0];
-    exportTable(`${def.id}.csv`, (fs: PlacedFixture[]) => reportTable(
-      renderReport(def, fs, fieldContext(fs, trusses, dmxProtocol, phaseTemplate)),
+    exportTable(`${def.id}.csv`, (fs, tr) => reportTable(
+      renderReport(def, fs, fieldContext(fs, trusses, dmxProtocol, phaseTemplate, tr)),
     ));
   };
 
@@ -446,13 +443,13 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // und traegt damit denselben Stempel (ADR-004): wer sie verschickt, sieht,
   // aus welchem Stand sie stammt.
   const exportShopOrder = () => exportTable(
-    'bestellung.csv',
-    (fs: PlacedFixture[]) => shopOrderTable(shopOrder(fs, lagerBestand)),
+    `${t('sch.file.shop', 'shop-order')}.csv`,
+    (fs, tr) => shopOrderTable(shopOrder(fs, lagerBestand), tr),
   );
 
   const exportUniverses = () => exportTable(
     'universes.csv',
-    (fs: PlacedFixture[]) => universeTable(universeReadings(fs.map((f) => f.universe), dmxProtocol)),
+    (fs, tr) => universeTable(universeReadings(fs.map((f) => f.universe), dmxProtocol, tr), tr),
   );
 
   const exportMvr = () => {
@@ -510,7 +507,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
     const tid = nearestTrussId(f, trusses);
     return tid ? (trusses.find((x) => x.id === tid)?.label || undefined) : undefined;
   };
-  const gruppen = resolveGroups(fixtureGroups, fixtures, trussLabelOf);
+  const gruppen = resolveGroups(fixtureGroups, fixtures, trussLabelOf, t);
   const auslassungen = mvrOmissions(fixtures, trusses, fixtureGroups, workNotes.length);
 
   // BEDARF 144 — zwei Typen, ein Dateiname. „Source/Four" und „Source:Four"
@@ -521,8 +518,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   const specKollisionen = gdtfSpecNames(fixtures.map((f) => f.fixture)).collisions;
 
   const exportGroups = () => {
-    const tb = groupTable(gruppen);
-    downloadCsv('gruppen.csv', [tb.header, ...tb.rows]
+    const tb = groupTable(gruppen, t);
+    downloadCsv(`${t('sch.file.groups', 'groups')}.csv`, [tb.header, ...tb.rows]
       .map((r) => r.map((v) => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';'))
       .join('\r\n'));
   };
@@ -559,7 +556,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                 <tr key={g.id}>
                   <td>
                     <input
-                      value={g.label === UNNAMED_GROUP ? '' : g.label}
+                      value={g.label === unnamedGroup(t) ? '' : g.label}
                       placeholder={t('sch.groups.namePh', 'Group name (e.g. \u201cFront warm\u201d)')}
                       onChange={(e) => onRenameGroup(g.id, e.target.value)}
                       style={{ width: '100%' }}
@@ -626,7 +623,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                   Falschauskunft, die erst am Pult auffaellt: der Zettel sagt
                   „braucht keine Adresse", und im Rig fehlt das Geraet. */}
               <td>{f.universe != null && f.dmxAddress != null
-                ? `${readingText(t, universeReading(f.universe, dmxProtocol).primary)}.${f.dmxAddress}`
+                ? `${universeReading(f.universe, dmxProtocol, t).primary}.${f.dmxAddress}`
                 : footprintOrNull(f) === null
                   ? t('sch.noMode', 'no mode')
                   : footprint(f) === 0 ? t('sch.dimmer', 'Dimmer') : '–'}</td>
@@ -659,7 +656,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             onClick={() => exportTablePdf(
               'universes.pdf',
               t('sch.uni.pdfTitle', 'Universe sheet'),
-              (fs: PlacedFixture[]) => universeTable(universeReadings(fs.map((f) => f.universe), dmxProtocol)),
+              (fs, tr) => universeTable(universeReadings(fs.map((f) => f.universe), dmxProtocol, tr), tr),
               projectName || undefined,
             )}
           >
@@ -689,9 +686,9 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <table className="schedule-table">
           <thead>
             <tr>
-              <th>{UNIVERSE_HEADERS[0]}</th>
-              <th>{UNIVERSE_HEADERS[1]}</th>
-              <th>{UNIVERSE_HEADERS[2]}</th>
+              <th>{universeHeaders(t)[0]}</th>
+              <th>{universeHeaders(t)[1]}</th>
+              <th>{universeHeaders(t)[2]}</th>
               <th>{t('sch.uni.note', 'Note')}</th>
             </tr>
           </thead>
@@ -703,13 +700,13 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                     aber die andere bleibt sichtbar. Sie wegzulassen hiesse,
                     genau die Gegenprobe zu streichen, um die es hier geht. */}
                 <td className={dmxProtocol === 'artnet' ? 'row-conflict' : undefined}>
-                  {readingText(t, artnetReading(r.value))}
+                  {artnetReading(r.value, t)}
                 </td>
                 <td className={dmxProtocol === 'sacn' ? 'row-conflict' : undefined}>
-                  {readingText(t, sacnReading(r.value))}
+                  {sacnReading(r.value, t)}
                 </td>
                 <td>
-                  {universeProblem(t, r) ?? (readingsDiverge(r.value)
+                  {r.problem ?? (readingsDiverge(r.value)
                     ? t('sch.uni.diverge', 'From here Art-Net and sACN read differently \u2014 at the node, Net and Sub-Net are no longer 0.')
                     : '\u2014')}
                 </td>
@@ -772,11 +769,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   // Fokus einer Leuchte, eine Arbeits-Notiz ist ein Vorgang. Es gibt mehrere
   // davon, sie haben einen Zeitpunkt, und sie haengen auch an Traversen und am
   // ganzen Plan.
-  const noteGroups = groupNotes(workNotes, fixtures, trusses, {
-    plan: t('sch.notes.plan', 'Whole plan'),
-    truss: t('sch.notes.truss', 'Truss'),
-    channel: t('sch.notes.channel', 'Channel'),
-  });
+  const noteGroups = groupNotes(workNotes, fixtures, trusses, t);
   const verwaist = staleNotes(workNotes, fixtures, trusses);
   const submitNote = () => {
     const text = noteDraft.trim();
@@ -947,8 +940,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           </button>
           {rueckweg && (
             <button className="btn-secondary" onClick={() => {
-              const tb = returnTable(rueckweg);
-              downloadCsv('rueckweg-pult.csv', [tb.header, ...tb.rows]
+              const tb = returnTable(rueckweg, t);
+              downloadCsv(`${t('sch.file.return', 'console-return')}.csv`, [tb.header, ...tb.rows]
                 .map((r) => r.map((v) => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';'))
                 .join('\r\n'));
             }}>{t('sch.return.export', 'List as CSV')}</button>
@@ -965,9 +958,9 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             if (!datei) return;
             const leser = new FileReader();
             leser.onload = () => {
-              const parse = parseConsolePatch(String(leser.result ?? ''));
+              const parse = parseConsolePatch(String(leser.result ?? ''), t);
               setParseInfo(parse);
-              setRueckweg(patchReturn(fixtures, parse));
+              setRueckweg(patchReturn(fixtures, parse, t));
             };
             leser.readAsText(datei);
           }}
@@ -1018,7 +1011,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                   {eintraege.flatMap((e, k) => (e.differences.length ? e.differences : [null]).map((d, j) => (
                     <tr key={`${k}-${j}`}>
                       <td>{e.channel ?? ''}</td>
-                      <td>{RETURN_KIND_LABEL[e.kind]}</td>
+                      <td>{returnKindLabel(e.kind, t)}</td>
                       <td>{e.label}</td>
                       <td>{d?.field ?? ''}</td>
                       <td>{d?.from ?? ''}</td>
@@ -1051,7 +1044,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           {t('sch.rep.pick', 'Sheet')}{' '}
           <select value={reportId} onChange={(e) => setReportId(e.target.value)}>
             {REPORTS.map((r) => (
-              <option key={r.id} value={r.id}>{r.label}</option>
+              <option key={r.id} value={r.id}>{r.label(t)}</option>
             ))}
           </select>
         </label>
@@ -1064,9 +1057,9 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             const def = findReport(reportId) ?? REPORTS[0];
             exportTablePdf(
               `${def.id}.pdf`,
-              def.label,
-              (fs: PlacedFixture[]) => reportTable(
-                renderReport(def, fs, fieldContext(fs, trusses, dmxProtocol, phaseTemplate)),
+              def.label(t),
+              (fs, tr) => reportTable(
+                renderReport(def, fs, fieldContext(fs, trusses, dmxProtocol, phaseTemplate, tr)),
               ),
               projectName || undefined,
             );
@@ -1075,7 +1068,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           &#8595; {t('sch.rep.pdf', 'This sheet (PDF)')}
         </button>
       </div>
-      <div className="prop-derived">{bericht143.def.purpose}</div>
+      <div className="prop-derived">{bericht143.def.purpose(t)}</div>
       <table className="schedule-table">
         <thead>
           <tr>{bericht143.header.map((h, i) => <th key={i}>{h}</th>)}</tr>
@@ -1133,13 +1126,13 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <label>
           {t('sch.lbl.kind', 'Label')}{' '}
           <select value={labelDefId} onChange={(e) => setLabelDefId(e.target.value)}>
-            {LABEL_DEFS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            {LABEL_DEFS.map((d) => <option key={d.id} value={d.id}>{d.label(t)}</option>)}
           </select>
         </label>
         <label style={{ marginLeft: 12 }}>
           {t('sch.lbl.stock', 'Sheet')}{' '}
           <select value={stockId} onChange={(e) => setStockId(e.target.value)}>
-            {STOCKS.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
+            {STOCKS.map((st) => <option key={st.id} value={st.id}>{st.label(t)}</option>)}
           </select>
         </label>
         {/* Etikettenbogen werden selten ganz aufgebraucht. Wer beim naechsten
@@ -1160,7 +1153,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         </button>
       </div>
       <div className="prop-derived">
-        {etikettenArt.purpose} · {bogen.note}
+        {etikettenArt.purpose(t)} · {bogen.note(t)}
       </div>
       <div className="prop-derived">
         {t('sch.lbl.counts', '{n} label(s) on {p} sheet(s). {r} stay free on the last one \u2014 enter that as \u201cfirst free label\u201d next time.')
@@ -1177,7 +1170,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             .replace('{n}', String(etiketten.overflowing))}
         </div>
       )}
-      <div className="prop-derived">{FIT_BASIS_NOTE}</div>
+      <div className="prop-derived">{fitBasisNote(t)}</div>
       <div className="label-print-area">
         {etiketten.pages.map((page, pi) => (
           <div
@@ -1227,11 +1220,11 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             Ein Plan, dessen Last-Zahlen auf fehlenden Angaben beruhen, ist
             nicht bereit: er ist unbeantwortet. */}
         <span className={`rig-pill ${bericht.verdict === 'ready' ? 'off' : bericht.verdict === 'blocked' ? 'err' : 'warn'}`}>
-          {verdictText(t, bericht.verdict)}
+          {verdictLabel(bericht.verdict, t)}
         </span>
         <button className="btn-secondary" onClick={() => {
-          const tb = preflightTable(bericht);
-          downloadCsv('vorflug.csv', [tb.header, ...tb.rows]
+          const tb = preflightTable(bericht, t);
+          downloadCsv(`${t('sch.file.preflight', 'preflight')}.csv`, [tb.header, ...tb.rows]
             .map((r) => r.map((v) => (/[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(';'))
             .join('\r\n'));
         }}><Icon name="export" size={12} /> {t('sch.check.csv', 'Report (CSV)')}</button>
@@ -1338,9 +1331,9 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             className="btn-secondary"
             style={{ marginLeft: 6 }}
             onClick={() => exportTablePdf(
-              'kreisliste.pdf',
+              `${t('sch.file.circuits', 'circuit-list')}.pdf`,
               t('sch.pwr.pdfTitle', 'Circuit list'),
-              (fs: PlacedFixture[]) => circuitTable(distributionFor(fs, phaseTemplate)),
+              (fs, tr) => circuitTable(distributionFor(fs, phaseTemplate), tr),
               projectName || undefined,
             )}
           >
@@ -1358,17 +1351,17 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
             {/* Literale Optionen: die vier Vorlagen aus dem Beleg, nicht eine
                 frei zusammenstellbare Menge. „L2+L3 ohne L1" findet niemand
                 vor — „eine Phase ist belegt" schon. */}
-            <option value="ABC">{TEMPLATE_LABEL.ABC}</option>
-            <option value="AB">{TEMPLATE_LABEL.AB}</option>
-            <option value="AC">{TEMPLATE_LABEL.AC}</option>
-            <option value="A">{TEMPLATE_LABEL.A}</option>
+            <option value="ABC">{templateLabel('ABC', t)}</option>
+            <option value="AB">{templateLabel('AB', t)}</option>
+            <option value="AC">{templateLabel('AC', t)}</option>
+            <option value="A">{templateLabel('A', t)}</option>
           </select>
         </label>
       </div>
       <table className="schedule-table">
         <thead>
           <tr>
-            <th>{PHASE_HEADERS[0]}</th>
+            <th>{t('doc.phase', 'Phase')}</th>
             <th>{t('sch.pwr.hCircuits', 'Circuits')}</th>
             <th>W</th>
             <th>A</th>
@@ -1400,8 +1393,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <table className="schedule-table">
           <thead>
             <tr>
-              <th>{CIRCUIT_HEADERS[0]}</th>
-              <th>{PHASE_HEADERS[0]}</th>
+              <th>{t('doc.circuit', 'Circuit')}</th>
+              <th>{t('doc.phase', 'Phase')}</th>
               <th>{t('sch.fixtures', 'fixtures')}</th>
               <th>W</th>
               <th>A</th>
@@ -1439,7 +1432,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         {t('sch.cbl.head', 'Cable runs')}
         {kabelSummen.map((sum) => (
           <span key={sum.kind}>
-            {' · '}{KIND_LABEL[sum.kind]}: {sum.runs} × {sum.metres.toFixed(1)} m
+            {' · '}{runKindLabel(sum.kind, t)}: {sum.runs} × {sum.metres.toFixed(1)} m
             {sum.unknown > 0
               ? ` ${t('sch.cbl.plusUnknown', '(+ {n} without length)').replace('{n}', String(sum.unknown))}`
               : ''}
@@ -1460,12 +1453,12 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
               <th>{t('sch.cbl.col.from', 'From')}</th>
               <th>{t('sch.cbl.col.to', 'To')}</th>
               <th>{t('sch.truss', 'Truss')}</th>
-              <th>{CABLE_HEADERS[4]}</th>
+              <th>m</th>
               <th>{t('sch.cbl.col.connector', 'Connector')}</th>
             </tr>
           </thead>
           <tbody>
-            {cableTable(kabelWege).rows.map((r, i) => (
+            {cableTable(kabelWege, t).rows.map((r, i) => (
               <tr key={kabelWege[i].id} className={kabelWege[i].from.kind === 'source' ? 'row-muted' : ''}>
                 {r.map((z, j) => <td key={j}>{z}</td>)}
               </tr>
@@ -1509,19 +1502,19 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <Icon name="truss" size={22} className="er-icon" />
         <div className="er-text"><b>{t('sch.exp.cables', 'Cable list (CSV)')}</b><span>{t('sch.exp.cablesNote', 'Power and DMX runs with length and connector — what MVR does not carry.')}</span></div>
         <button className="btn-secondary" onClick={exportCables}><Icon name="export" size={12} /> CSV</button>
-        <button className="btn-secondary" onClick={() => exportTablePdf('kabelliste.pdf', t('sch.exp.cables.pdfTitle', 'Cable list'), (fs: PlacedFixture[]) => cableTable(cableRuns(fs, trusses, phaseTemplate)), projectName || undefined)}><Icon name="export" size={12} /> PDF</button>
+        <button className="btn-secondary" onClick={() => exportTablePdf(`${t('sch.file.cables', 'cable-list')}.pdf`, t('sch.exp.cables.pdfTitle', 'Cable list'), (fs, tr) => cableTable(cableRuns(fs, trusses, phaseTemplate, tr), tr), projectName || undefined)}><Icon name="export" size={12} /> PDF</button>
       </div>
       <div className="export-row">
         <Icon name="library" size={22} className="er-icon" />
         <div className="er-text"><b>{t('sch.exp.inventory', 'Equipment list (CSV)')}</b><span>{t('sch.exp.inventoryNote', 'Counts per type with power & weight – for ordering and logistics.')}</span></div>
         <button className="btn-secondary" onClick={exportInventory}><Icon name="export" size={12} /> CSV</button>
-        <button className="btn-secondary" onClick={() => exportTablePdf('geraeteliste.pdf', t('sch.exp.inventory.pdfTitle', 'Equipment list'), inventoryTable, projectName || undefined)}><Icon name="export" size={12} /> PDF</button>
+        <button className="btn-secondary" onClick={() => exportTablePdf(`${t('sch.file.inventory', 'equipment-list')}.pdf`, t('sch.exp.inventory.pdfTitle', 'Equipment list'), inventoryTable, projectName || undefined)}><Icon name="export" size={12} /> PDF</button>
       </div>
       <div className="export-row">
         <Icon name="heatmap" size={22} className="er-icon" />
         <div className="er-text"><b>{t('sch.exp.colours', 'Colour list (CSV)')}</b><span>{t('sch.exp.coloursNote', 'Gel cuts per code – for ordering colour and prepping it.')}</span></div>
         <button className="btn-secondary" onClick={exportColors} disabled={colors.length === 0}><Icon name="export" size={12} /> CSV</button>
-        <button className="btn-secondary" onClick={() => exportTablePdf('farbliste.pdf', t('sch.exp.colours.pdfTitle', 'Colour list'), colorTable, projectName || undefined)} disabled={colors.length === 0}><Icon name="export" size={12} /> PDF</button>
+        <button className="btn-secondary" onClick={() => exportTablePdf(`${t('sch.file.colours', 'colour-list')}.pdf`, t('sch.exp.colours.pdfTitle', 'Colour list'), colorTable, projectName || undefined)} disabled={colors.length === 0}><Icon name="export" size={12} /> PDF</button>
       </div>
       <div className="export-row">
         <Icon name="tag" size={22} className="er-icon" />
@@ -1530,7 +1523,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           <span>{t('sch.exp.groupsNote', 'One row per group member with channel, unit, type and position \u2014 what otherwise gets rebuilt by hand on the console, in the visualiser and in the media server.')}</span>
         </div>
         <button className="btn-secondary" onClick={exportGroups} disabled={gruppen.length === 0}><Icon name="export" size={12} /> CSV</button>
-        <button className="btn-secondary" onClick={() => exportTablePdf('gruppen.pdf', t('sch.exp.groups.pdfTitle', 'Group sheet'), () => groupTable(gruppen), projectName || undefined)} disabled={gruppen.length === 0}><Icon name="export" size={12} /> PDF</button>
+        <button className="btn-secondary" onClick={() => exportTablePdf(`${t('sch.file.groups', 'groups')}.pdf`, t('sch.exp.groups.pdfTitle', 'Group sheet'), (_fs, tr) => groupTable(resolveGroups(fixtureGroups, fixtures, trussLabelOf, tr), tr), projectName || undefined)} disabled={gruppen.length === 0}><Icon name="export" size={12} /> PDF</button>
       </div>
       {/* ── BEDARF 145 — die Bestellung faellt aus dem Plan ──────────────
           „Users must manually type equipment items" (jkarp7/showstack#29),
@@ -1570,9 +1563,9 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <button
           className="btn-secondary"
           onClick={() => exportTablePdf(
-            'bestellung.pdf',
+            `${t('sch.file.shop', 'shop-order')}.pdf`,
             t('sch.exp.shop.pdfTitle', 'Shop order'),
-            (fs: PlacedFixture[]) => shopOrderTable(shopOrder(fs, lagerBestand)),
+            (fs, tr) => shopOrderTable(shopOrder(fs, lagerBestand), tr),
             projectName || undefined,
           )}
           disabled={bestellung.lines.length === 0}
@@ -1630,8 +1623,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <div className="er-text">
           <b>MVR (GDTF/MVR)</b>
           <span>
-            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}{' '}
-            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image. If you already imported such a file, the fixtures move to the correct side when you import again.')}
+            {t('sch.exp.mvrNote', 'Fixtures with positions, focus & patch in the open MVR format, for visualisers, CAD programs and consoles.')}{' '}
+            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image and tilted the base of moving heads. If you already imported such a file, the fixtures move to the correct place when you import again.')}
           </span>
           {/* ADR-005, Regel 3 UND Bedarf 139. Hier stand die Ehrlichkeit
               frueher fuer genau EINEN Fall — die Traversen —, weil den einmal

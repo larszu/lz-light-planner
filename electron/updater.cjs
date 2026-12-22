@@ -2,25 +2,26 @@
 // Updates nur nach Zustimmung (#196).
 //
 // Pruefen, Laden und Installieren sind DREI Aufrufe, und jeder kommt aus einem
-// Klick (die Pruefung beim Start ausgenommen, sie laedt nichts). Kein stiller
-// Download, keine Installation beim Beenden, die niemand bestellt hat.
+// Klick. Beim Start prueft die App nur, wenn der Nutzer das eingeschaltet hat.
+// Kein stiller Download, keine Installation beim Beenden.
 //
 // Zwei Wege:
-//  - Windows-Installer: electron-updater laedt den Installer, vergleicht ihn
-//    mit der SHA-512 aus `latest.yml` und startet ihn auf Wunsch.
-//  - Mac und Windows portable: die App kann sich dort nicht selbst ersetzen.
-//    Auf dem Mac braucht das eine Developer-ID-Signatur und ein ZIP im
-//    Release; heute gibt es dort ein ad hoc signiertes DMG. Die App nennt die
-//    neue Version und oeffnet auf Wunsch die Release-Seite.
-//
-// OFFEN in #196: `latest.yml` selbst ist nicht signiert. Die SHA-512 schuetzt
-// vor beschaedigten und vertauschten Dateien, nicht vor einem uebernommenen
-// GitHub-Konto.
+//  - Von Hand (Mac, Windows portable, jeder unsignierte Windows-Bau): die App
+//    nennt die neue Version und oeffnet auf Wunsch die Release-Seite. Mehr
+//    nicht; sie laedt keine Datei und startet keine.
+//  - Windows-Installer aus einem SIGNIERTEN Bau: laden, Signatur pruefen,
+//    auf Wunsch starten. Frei ist dieser Weg nur, wenn `publisherName` in
+//    `app-update.yml` steht (electron-builder schreibt ihn beim Signieren
+//    hinein) und `signatur.cjs` die geladene Datei bestaetigt, nach dem Laden
+//    und noch einmal unmittelbar vor dem Start. Ohne Signatur sicherte nur die
+//    SHA-512 aus `latest.yml`, und die ist selbst nicht signiert.
 //
 // Die Abhaengigkeiten kommen als Parameter herein, damit `updates:check` den
 // Ablauf ohne Electron und ohne Netz faehrt.
 // ───────────────────────────────────────────────────────────────────────────
 'use strict';
+
+const { herausgeber, signaturGilt } = require('./signatur.cjs');
 
 const RELEASES = 'https://github.com/larszu/lz-light-planner/releases';
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -74,13 +75,19 @@ const fehlerText = (err) => String((err && err.message) || err).split('\n')[0].s
  * @param {{ openExternal: (url: string) => Promise<void> }} d.shell
  * @param {string} d.platform
  * @param {boolean} d.portable
+ * @param {() => object | null} d.readConfig  Inhalt von `app-update.yml`, `null` wenn sie fehlt
+ * @param {(namen: string[], datei: string) => Promise<boolean>} d.checkSignature
  * @param {(ereignis: object) => void} d.send
  */
-function createUpdates({ loadUpdater, app, shell, platform, portable, send, watchdogMs = QUIT_WATCHDOG_MS }) {
+function createUpdates({
+  loadUpdater, app, shell, platform, portable, send, readConfig, checkSignature = signaturGilt, watchdogMs = QUIT_WATCHDOG_MS,
+}) {
   let updater = null;
   /** Version, die geprueft wurde und sich laden laesst / die geladen und geprueft ist. */
   let angeboten = null;
   let geladen = null;
+  /** Der Pfad des geladenen Installers, fuer die zweite Pruefung vor dem Start. */
+  let datei = null;
   /** „Neu starten" wurde gewaehlt. */
   let installiert = false;
   /** Der laufende Ladevorgang; ein zweiter Klick haengt sich an, statt neu zu laden. */
@@ -88,7 +95,17 @@ function createUpdates({ loadUpdater, app, shell, platform, portable, send, watc
   /** Ein Fehlschlag je Versuch reicht: der Waechter soll keine genauere Meldung ueberschreiben. */
   let gemeldet = false;
 
-  const manual = platform === 'win32' ? (portable ? 'portable' : null) : platform === 'darwin' ? 'mac' : 'other';
+  /** Wer den Installer signiert haben muss. Fehlt die Angabe, bleibt der Weg gesperrt. */
+  const namen = () => {
+    try { return herausgeber(readConfig()); } catch { return []; }
+  };
+  /** Warum die App sich hier nicht selbst ersetzt; `null` gibt Laden und Installieren frei. */
+  const vonHand = () => {
+    if (platform === 'darwin') return 'mac';
+    if (platform !== 'win32') return 'other';
+    if (portable) return 'portable';
+    return namen().length === 0 ? 'unsigned' : null;
+  };
 
   const gescheitert = (err) => {
     if (gemeldet) return;
@@ -102,6 +119,7 @@ function createUpdates({ loadUpdater, app, shell, platform, portable, send, watc
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
     updater.allowDowngrade = false;
+    updater.disableWebInstaller = true;
     updater.on('download-progress', (p) => send({ kind: 'progress', percent: Math.round(p.percent) }));
     // Ohne Zuhoerer wuerfe Node den Fehler als unbehandelte Ausnahme.
     updater.on('error', (err) => { if (installiert) gescheitert(err); });
@@ -116,7 +134,8 @@ function createUpdates({ loadUpdater, app, shell, platform, portable, send, watc
         const result = await holen().checkForUpdates();
         const info = result && result.updateInfo;
         if (!info || !isNewer(info.version, current)) return { state: 'current', current };
-        if (!manual) angeboten = info.version;
+        const manual = vonHand();
+        angeboten = manual ? null : info.version;
         return {
           state: 'available',
           current,
@@ -133,22 +152,34 @@ function createUpdates({ loadUpdater, app, shell, platform, portable, send, watc
     },
 
     async download() {
-      if (!angeboten) return { ok: false };
+      if (!angeboten || vonHand()) return { ok: false };
       if (geladen === angeboten) return { ok: true };
       const version = angeboten;
       // electron-updater vergleicht die Datei mit der SHA-512 des Manifests und
-      // wirft bei Abweichung; installiert ist dann noch nichts.
+      // wirft bei Abweichung. Erst die bestaetigte Signatur gibt sie frei.
       if (!laedt) {
         laedt = Promise.resolve(holen().downloadUpdate())
-          .then(() => { geladen = version; return { ok: true }; })
+          .then(async (dateien) => {
+            const pfad = Array.isArray(dateien) ? dateien[0] : null;
+            if (!(await checkSignature(namen(), pfad))) return { ok: false, reason: 'signature' };
+            geladen = version;
+            datei = pfad;
+            return { ok: true };
+          })
           .catch((err) => ({ ok: false, message: fehlerText(err) }))
           .finally(() => { laedt = null; });
       }
       return laedt;
     },
 
-    install() {
-      if (!geladen) return { ok: false };
+    async install() {
+      if (!geladen || vonHand()) return { ok: false };
+      // Zwischen Laden und Klick koennen Tage liegen; die Datei wird neu geprueft.
+      if (!(await checkSignature(namen(), datei))) {
+        geladen = null;
+        datei = null;
+        return { ok: false, reason: 'signature' };
+      }
       installiert = true;
       gemeldet = false;
       setImmediate(() => {

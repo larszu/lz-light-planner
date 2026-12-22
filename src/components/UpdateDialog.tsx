@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { useTranslation, format } from '../i18n';
-import { updatesBridge, type UpdateCheck } from '../lib/updates';
+import { checksOnStart, setChecksOnStart, updatesBridge, type UpdateCheck, type UpdateStep } from '../lib/updates';
 
 interface Props {
   /** Ergebnis der Pruefung beim Start; ohne es prueft der Dialog selbst. */
@@ -19,6 +19,7 @@ const UpdateDialog: React.FC<Props> = ({ initial, onSaveProject, onClose }) => {
   const [phase, setPhase] = useState<Phase>(initial ? (initial.ready ? 'ready' : 'result') : 'checking');
   const [percent, setPercent] = useState(0);
   const [detail, setDetail] = useState<string | undefined>();
+  const [onStart, setOnStart] = useState(checksOnStart);
   const bridge = updatesBridge();
   const offen = useRef(true);
 
@@ -49,19 +50,21 @@ const UpdateDialog: React.FC<Props> = ({ initial, onSaveProject, onClose }) => {
 
   if (!bridge) return null;
 
+  const grund = (r: UpdateStep) => (r.reason === 'signature'
+    ? t('upd.badSignature', 'The signature of the loaded file could not be confirmed. The app does not start it.') : r.message);
   const download = async () => {
     setPercent(0);
     setDetail(undefined);
     setPhase('downloading');
     const r = await bridge.download();
     if (!offen.current) return;
-    setDetail(r.message);
+    setDetail(grund(r));
     setPhase(r.ok ? 'ready' : 'download-failed');
   };
   const install = async () => {
     setPhase('restarting');
     const r = await bridge.install();
-    if (!r.ok && offen.current) setPhase('install-failed');
+    if (!r.ok && offen.current) { setDetail(grund(r)); setPhase('install-failed'); }
   };
   const version = check?.latest ?? '';
   const openRelease = () => { void bridge.openRelease(check?.latest); };
@@ -118,6 +121,7 @@ const UpdateDialog: React.FC<Props> = ({ initial, onSaveProject, onClose }) => {
         {check.notes && <pre className="update-notes">{check.notes}</pre>}
         {check.manual === 'mac' && <p>{t('upd.manualMac', 'On the Mac the app cannot replace itself. Load the new version from the release page and drag it into your Applications folder. Your projects and settings stay.')}</p>}
         {check.manual === 'portable' && <p>{t('upd.manualPortable', 'The portable version cannot replace itself. Load the new file from the release page and start it instead of the old one. Your projects and settings stay.')}</p>}
+        {check.manual === 'unsigned' && <p>{t('upd.manualUnsigned', 'This build is not signed, so the app loads and starts no installer. Get the new version from the release page and run it yourself. Your projects and settings stay.')}</p>}
         {check.manual === 'other' && <p>{t('upd.manualOther', 'On this system the app cannot replace itself. Load the new version from the release page.')}</p>}
       </>
     );
@@ -147,6 +151,12 @@ const UpdateDialog: React.FC<Props> = ({ initial, onSaveProject, onClose }) => {
         <h3><Icon name="import" size={14} />{title}</h3>
         <div aria-live="polite">{body}</div>
         {message && <p className="dialog-hint update-detail">{message}</p>}
+        {(phase === 'checking' || phase === 'result') && check?.state !== 'unsupported' && (
+          <label className="checkbox-field">
+            <input type="checkbox" checked={onStart} onChange={(e) => { setOnStart(e.target.checked); setChecksOnStart(e.target.checked); }} />
+            {t('upd.onStart', 'Look for updates at every start')}
+          </label>
+        )}
         <div className="modal-actions">{actions}</div>
       </div>
     </div>

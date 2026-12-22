@@ -5,7 +5,9 @@
 // nachgebauten electron-updater. Geprueft wird, was der Nutzer verlangt hat:
 //  1. Pruefen laedt nichts, Laden installiert nichts, und beim Beenden
 //     passiert nichts von selbst.
-//  2. Mac und Windows portable laden nie — sie nennen den Weg von Hand.
+//  2. Mac, Windows portable und jeder UNSIGNIERTE Windows-Bau laden nie — sie
+//     nennen den Weg von Hand. Frei wird der Installationsweg erst mit
+//     `publisherName` in `app-update.yml` UND einer bestaetigten Signatur.
 //  3. Offline, Fehlschlag, falsche SHA-512 und ein Installer, der still
 //     aufgibt, kommen als Meldung an; die App laeuft weiter.
 //  4. Die Adresse der Release-Seite laesst sich nicht unterschieben.
@@ -23,14 +25,25 @@ import { manifestMaengel } from './release-manifest.mjs';
 
 const require = createRequire(import.meta.url);
 const { createUpdates, isNewer, notesText, releaseUrl } = require('../electron/updater.cjs');
+const { herausgeber, passt, signaturGilt } = require('../electron/signatur.cjs');
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-interface Wunsch { version?: string; fehler?: Error; ladefehler?: Error; platform?: string; portable?: boolean; packaged?: boolean }
+const HERAUSGEBER = 'CN=Lars Zumpe, O=Lars Zumpe, C=DE';
+const INSTALLER = 'C:\\Cache\\pending\\Setup.exe';
+
+interface Wunsch {
+  /** Inhalt von `app-update.yml`; ein Fehler heisst: die Datei fehlt. */
+  config?: unknown;
+  /** Was Windows zur Signatur sagt, je Aufruf der Reihe nach. */
+  signatur?: boolean[];
+  version?: string; fehler?: Error; ladefehler?: Error; platform?: string; portable?: boolean; packaged?: boolean;
+}
 
 const baue = (w: Wunsch = {}) => {
   const rufe: string[] = [];
   const ereignisse: { kind: string; percent?: number; message?: string }[] = [];
   const geoeffnet: string[] = [];
+  const geprueft: [string[], string][] = [];
   const updater = Object.assign(new EventEmitter(), {
     autoDownload: true,
     autoInstallOnAppQuit: true,
@@ -44,7 +57,7 @@ const baue = (w: Wunsch = {}) => {
       rufe.push('download');
       updater.emit('download-progress', { percent: 41.7 });
       if (w.ladefehler) throw w.ladefehler;
-      return [];
+      return [INSTALLER];
     },
     quitAndInstall: () => { rufe.push('install'); },
   });
@@ -54,18 +67,26 @@ const baue = (w: Wunsch = {}) => {
     shell: { openExternal: async (url: string) => { geoeffnet.push(url); } },
     platform: w.platform ?? 'win32',
     portable: w.portable ?? false,
+    readConfig: () => {
+      if (w.config instanceof Error) throw w.config;
+      return w.config === undefined ? { provider: 'github', publisherName: [HERAUSGEBER] } : w.config;
+    },
+    checkSignature: async (namen: string[], datei: string) => {
+      geprueft.push([namen, datei]);
+      return w.signatur?.[geprueft.length - 1] ?? true;
+    },
     send: (e: { kind: string }) => ereignisse.push(e),
     watchdogMs: 5,
   });
-  return { u, updater, rufe, ereignisse, geoeffnet };
+  return { u, updater, rufe, ereignisse, geoeffnet, geprueft };
 };
 const warte = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
 
 // ── 1. Drei Schritte ───────────────────────────────────────────────────────
 {
-  const { u, updater, rufe, ereignisse } = baue();
+  const { u, updater, rufe, ereignisse, geprueft } = baue();
   assert.deepEqual(await u.download(), { ok: false }, 'laden geht ohne vorherige Pruefung');
-  assert.deepEqual(u.install(), { ok: false }, 'installieren geht ohne geladene Version');
+  assert.deepEqual(await u.install(), { ok: false }, 'installieren geht ohne geladene Version');
   assert.deepEqual(rufe, []);
 
   const r = await u.check();
@@ -76,7 +97,7 @@ const warte = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
   assert.equal(r.manual, undefined);
   assert.deepEqual(rufe, ['check'], 'die Pruefung hat geladen');
   assert.deepEqual([updater.autoDownload, updater.autoInstallOnAppQuit, updater.allowDowngrade], [false, false, false]);
-  assert.deepEqual(u.install(), { ok: false }, 'installieren geht, ohne dass geladen wurde');
+  assert.deepEqual(await u.install(), { ok: false }, 'installieren geht, ohne dass geladen wurde');
 
   // Zwei Klicks laden einmal.
   const [a, b] = await Promise.all([u.download(), u.download()]);
@@ -85,9 +106,10 @@ const warte = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
   assert.deepEqual(ereignisse, [{ kind: 'progress', percent: 42 }]);
   assert.equal((await u.check()).ready, true, 'die geladene Version wird vergessen');
 
-  assert.deepEqual(u.install(), { ok: true });
+  assert.deepEqual(await u.install(), { ok: true });
   await warte(40);
   assert.equal(rufe.at(-1), 'install');
+  assert.deepEqual(geprueft, [[[HERAUSGEBER], INSTALLER], [[HERAUSGEBER], INSTALLER]], 'geprueft wird nach dem Laden und vor dem Start');
   // Die App laeuft hier weiter — genau dann muss sie es sagen.
   assert.deepEqual(ereignisse.at(-1), { kind: 'install-failed' });
 }
@@ -99,6 +121,65 @@ for (const [platform, portable, grund] of [['darwin', false, 'mac'], ['win32', t
   assert.equal(r.manual, grund);
   assert.deepEqual(await u.download(), { ok: false });
   assert.deepEqual(rufe, ['check'], `${grund}: es wurde geladen`);
+}
+
+// Ohne `publisherName` ist der Installationsweg gesperrt, auch wenn jemand die
+// IPC-Aufrufe am Dialog vorbei schickt. electron-updater selbst wuerde den
+// Installer hier ungeprueft starten.
+for (const [fall, config] of [
+  ['ohne publisherName', { provider: 'github', owner: 'larszu', repo: 'lz-light-planner' }],
+  ['publisherName null', { publisherName: null }],
+  ['publisherName leer', { publisherName: [] }],
+  ['publisherName nur Leerzeichen', { publisherName: ['  ', ''] }],
+  ['app-update.yml fehlt', new Error('ENOENT')],
+  ['app-update.yml leer', null],
+] as const) {
+  const { u, rufe, geprueft, geoeffnet } = baue({ config });
+  const r = await u.check();
+  assert.deepEqual([r.state, r.manual, r.ready], ['available', 'unsigned', undefined], fall);
+  assert.deepEqual(await u.download(), { ok: false }, `${fall}: Laden ist frei`);
+  assert.deepEqual(await u.install(), { ok: false }, `${fall}: Installieren ist frei`);
+  await warte(20);
+  assert.deepEqual([rufe, geprueft], [['check'], []], `${fall}: es wurde geladen oder gestartet`);
+  await u.openRelease(r.latest);
+  assert.equal(geoeffnet.length, 1);
+}
+
+// Mit publisherName, aber ohne bestaetigte Signatur: nichts wird gestartet.
+{
+  const nach = baue({ signatur: [false] });
+  await nach.u.check();
+  assert.deepEqual(await nach.u.download(), { ok: false, reason: 'signature' });
+  assert.deepEqual(await nach.u.install(), { ok: false });
+  const vor = baue({ signatur: [true, false] });
+  await vor.u.check();
+  assert.deepEqual(await vor.u.download(), { ok: true });
+  assert.deepEqual(await vor.u.install(), { ok: false, reason: 'signature' }, 'eine nach dem Laden getauschte Datei startet');
+  assert.deepEqual(await vor.u.install(), { ok: false });
+  await warte(20);
+  assert.ok(!nach.rufe.includes('install') && !vor.rufe.includes('install'));
+}
+
+// Die Pruefung selbst: gueltig heisst Status 0, dieselbe Datei, unser Name.
+{
+  assert.deepEqual(herausgeber({ publisherName: ' Lars Zumpe ' }), ['Lars Zumpe']);
+  const gut = { status: 0, path: INSTALLER, subject: 'CN=Lars Zumpe, O=Lars Zumpe, L=Berlin, C=DE' };
+  const gilt = (antwort: unknown, namen = [HERAUSGEBER]) => signaturGilt(namen, INSTALLER, async () => antwort);
+  assert.equal(await gilt(gut), true);
+  assert.equal(await gilt(gut, ['Lars Zumpe']), true);
+  assert.equal(await gilt(gut, []), false, 'ohne Herausgeber gilt jede Signatur');
+  assert.equal(await gilt({ ...gut, status: 2 }), false, 'NotSigned geht durch');
+  assert.equal(await gilt({ ...gut, path: 'C:\\anders.exe' }), false);
+  assert.equal(await gilt({ ...gut, path: undefined }), false);
+  assert.equal(await gilt({ ...gut, subject: 'CN=Fremd, O=Lars Zumpe, C=DE' }), false);
+  assert.equal(await gilt({ ...gut, subject: 'CN="Fremd, CN=Lars Zumpe", O=X' }, ['Lars Zumpe']), false, 'ein Name im Namen geht durch');
+  assert.equal(await gilt(null), false);
+  assert.equal(passt('O=Lars Zumpe', ['O=Lars Zumpe']), false, 'ohne CN ist der Herausgeber nicht benannt');
+  // electron-updater liesse die Pruefung hier aus. Hier heisst es Nein.
+  assert.equal(await signaturGilt([HERAUSGEBER], INSTALLER, async () => { throw new Error('PowerShell fehlt'); }), false);
+  assert.equal(await signaturGilt([HERAUSGEBER], null, async () => gut), false);
+  // Ohne Einspeisung laeuft der echte Weg; wo es kein PowerShell gibt, ist es ein Nein.
+  if (process.platform !== 'win32') assert.equal(await signaturGilt([HERAUSGEBER], INSTALLER), false);
 }
 
 // ── 3. Was schiefgeht, wird gesagt ─────────────────────────────────────────
@@ -117,14 +198,14 @@ for (const [platform, portable, grund] of [['darwin', false, 'mac'], ['win32', t
   const falsch = baue({ ladefehler: new Error('sha512 checksum mismatch') });
   await falsch.u.check();
   assert.deepEqual(await falsch.u.download(), { ok: false, message: 'sha512 checksum mismatch' });
-  assert.deepEqual(falsch.u.install(), { ok: false }, 'eine abgelehnte Datei laesst sich installieren');
+  assert.deepEqual(await falsch.u.install(), { ok: false }, 'eine abgelehnte Datei laesst sich installieren');
 
   // Der genaue Grund bleibt stehen; der Waechter ueberschreibt ihn nicht.
   const abbruch = baue();
   await abbruch.u.check();
   await abbruch.u.download();
   abbruch.updater.quitAndInstall = () => { abbruch.updater.emit('error', new Error('EACCES')); };
-  abbruch.u.install();
+  await abbruch.u.install();
   await warte(40);
   assert.deepEqual(abbruch.ereignisse.filter((e) => e.kind === 'install-failed'), [{ kind: 'install-failed', message: 'EACCES' }]);
 }
@@ -180,10 +261,14 @@ for (const [platform, portable, grund] of [['darwin', false, 'mac'], ['win32', t
   assert.match(app, /<UpdateDialog/);
   assert.doesNotMatch(app, /updatesBridge\(\)\?*\.(download|install)/, 'die App laedt oder installiert ohne Dialog');
 
+  assert.match(app, /if \(!checksOnStart\(\)\) return;\s*void updatesBridge\(\)\?\.check/, 'die App prueft beim Start ungefragt');
+  assert.match(main, /readConfig: .*'app-update\.yml'/, 'der Herausgeber kommt nicht aus der Konfiguration des Pakets');
+  assert.doesNotMatch(main, /checkSignature/, 'die App ersetzt die Signaturpruefung');
+
   const pkg = JSON.parse(lies('../package.json')) as {
     dependencies: Record<string, string>; build: { publish: { provider: string; owner: string; repo: string }[] };
   };
-  assert.ok(pkg.dependencies['electron-updater'], 'electron-updater fehlt im Paket');
+  assert.ok(pkg.dependencies['electron-updater'] && pkg.dependencies['js-yaml'], 'electron-updater oder js-yaml fehlt im Paket');
   assert.equal(pkg.build.publish[0].repo, 'lz-light-planner');
   const release = lies('../.github/workflows/release.yml');
   assert.match(release, /release\/latest\*\.yml/);
@@ -191,4 +276,4 @@ for (const [platform, portable, grund] of [['darwin', false, 'mac'], ['win32', t
   assert.match(release, /node scripts\/release-manifest\.mjs release/);
 }
 
-console.log('OK updates-check: pruefen, laden, installieren sind drei Schritte, und jeder Fehlschlag wird gesagt.');
+console.log('OK updates-check: pruefen, laden, installieren sind drei Schritte, und ohne bestaetigte Signatur startet kein Installer.');
