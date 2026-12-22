@@ -619,6 +619,7 @@ export const de: Record<string, string> = {
   'prop.endX': 'Ende X (m)',
   'prop.endY': 'Ende Y (m)',
   'prop.estimated': 'Geschätzt',
+  'prop.notStated': 'Keine Herstellerangabe',
   'prop.evidence': 'Beleg',
   'prop.explainDiff': 'Unterschiede erklären',
   'prop.eyeHeight': 'Augenhöhe (m)',

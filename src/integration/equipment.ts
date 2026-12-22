@@ -130,7 +130,7 @@ export function fixtureToEquipment(pf: PlacedFixture): CpEquipmentItem {
   // einem Fussabdruck, dessen Herkunft verloren ist.
   const modus = modeOf(pf);
   const categoryProps: Record<string, string | number | boolean> = {
-    'Lichtstrom (lm)': f.lumens,
+    ...(f.lumens > 0 ? { 'Lichtstrom (lm)': f.lumens } : {}),
     'Beam (°)': f.beamAngle,
     'Field (°)': f.fieldAngle,
     'DMX-Footprint': modusFehlt ? 'unbekannt' : channels,

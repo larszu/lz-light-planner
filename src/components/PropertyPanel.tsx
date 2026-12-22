@@ -13,7 +13,7 @@ import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
 import { DEFAULT_EXPOSURE, luxForExposure } from '../core/subjectMeter';
 import type { SunSurfaceInput } from '../core/lightCalc';
 import SubjectMeter from './SubjectMeter';
-import { isEstimate, isStaleSource } from '../types';
+import { isEstimate, isNotStated, isStaleSource } from '../types';
 import { useTranslation, format } from '../i18n';
 import type { Translate } from '../core/text';
 import { DmxLayoutEditor, GdtfImportButton } from './DmxLayoutEditor';
@@ -587,6 +587,9 @@ const PropertyPanel: React.FC<Props> = ({
                     !
                   </span>
                 );
+              }
+              if (isNotStated(entry)) {
+                return <span className="spec-src spec-src-est" title={`${t('prop.notStated', 'No manufacturer figure')}: ${entry.source}`}>?</span>;
               }
               const est = isEstimate(entry);
               return (
