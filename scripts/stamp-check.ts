@@ -35,17 +35,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  buildStamp,
-  csvStampRow,
-  documentFingerprint,
-  fingerprint,
-  planContentFingerprint,
-  stampForStand,
-  stampLine,
+  buildStamp, csvStampRow as csvStampRowVon, documentFingerprint, fingerprint,
+  planContentFingerprint, stampForStand, stampLine as stampLineVon
 } from '../src/core/documentStamp.ts';
-import { colorTable, inventoryTable, scheduleTable, tableToCsv } from '../src/core/documentTables.ts';
-import { standText } from '../src/utils/plotExport.ts';
+import {
+  colorTable as colorTableVon, inventoryTable as inventoryTableVon,
+  scheduleTable as scheduleTableVon, tableToCsv as tableToCsvVon
+} from '../src/core/documentTables.ts';
+import { standText as standTextVon } from '../src/utils/plotExport.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const csvStampRow = aufDeutsch(csvStampRowVon, 2);
+const stampLine = aufDeutsch(stampLineVon, 1);
+const colorTable = aufDeutsch(colorTableVon, 1);
+const inventoryTable = aufDeutsch(inventoryTableVon, 1);
+const scheduleTable = aufDeutsch(scheduleTableVon, 1);
+const tableToCsv = aufDeutsch(tableToCsvVon, 2);
+const standText = aufDeutsch(standTextVon, 1);
 
 const NOW = new Date('2026-09-01T12:34:00.000Z');
 
@@ -184,6 +192,20 @@ assert.notEqual(
   fpTabelle(colorTable(plan)),
   fpTabelle(colorTable([leuchte('f1', { gelFilterIds: ['lee-201'] }), plan[1]])),
 );
+// Blaetter, die vor #201 gedruckt wurden, tragen diese Nummern. Aendert sich
+// eine, meldet sich jedes davon als abweichend (ADR-004).
+assert.deepEqual(
+  [scheduleTable(plan), inventoryTable(plan), colorTable(plan)].map(fpTabelle),
+  ['a46ae86b', 'd033afff', 'f277e970'],
+  'der Fingerabdruck eines unveraenderten Blatts hat sich geaendert',
+);
+// Dieselben Zeilen in beiden Sprachen, nur die Koepfe unterscheiden sich —
+// und ohne Uebersetzer steht dort Englisch.
+for (const [name, f] of [['schedule', scheduleTableVon], ['inventory', inventoryTableVon], ['color', colorTableVon]] as const) {
+  assert.equal(f(plan).header.length, f(plan, tDe).header.length, name);
+  assert.notDeepEqual(f(plan).header, f(plan, tDe).header, `${name}: die Koepfe folgen der Sprache nicht`);
+  assert.deepEqual(f(plan).rows, f(plan, tDe).rows, `${name}: die Sprache aendert den Inhalt`);
+}
 console.log('OK: jeder Ausdruck reagiert auf seinen eigenen Inhalt, nicht auf fremden');
 
 // ── 5) Die CSV-Fussnote steht hinten, und ohne Stempel gibt es sie nicht ────
@@ -212,10 +234,18 @@ assert.ok(
   /stampForStand\(/.test(dialog) && /versionsFor\(projectId\)/.test(dialog),
   'ScheduleDialog baut keinen Stempel mehr aus dem juengsten Versions-Schnappschuss',
 );
-for (const datei of ['instrument-schedule.csv', 'geraeteliste.csv', 'farbliste.csv']) {
-  const m = new RegExp(`exportTable\\('${datei}'`).test(dialog);
-  assert.ok(m, `${datei} laeuft nicht mehr ueber den gestempelten Weg`);
+for (const [aufruf, blatt] of [
+  ["exportTable('instrument-schedule.csv'", 'scheduleTable'],
+  ["exportTable(`${t('sch.file.inventory', 'equipment-list')}.csv`", 'inventoryTable'],
+  ["exportTable(`${t('sch.file.colours', 'colour-list')}.csv`", 'colorTable'],
+] as const) {
+  assert.ok(dialog.includes(`${aufruf}, ${blatt})`), `${blatt} laeuft nicht mehr ueber den gestempelten Weg`);
 }
+// Der Fingerabdruck wird in EINER Fassung gerechnet, nicht in der Sprache der
+// Oberflaeche — sonst haette derselbe Plan je Sprache eine andere Nummer.
+assert.match(dialog, /tabelle\(fs, stempelText\)/, 'der Fingerabdruck haengt an der eingestellten Sprache');
+assert.match(dialog, /const stempelText: Translate = \(key, en\) => translate\('de', key, en\)/,
+  'der Fingerabdruck wird nicht mehr aus der Fassung der bisherigen Blaetter gerechnet');
 
 const app = lies('../src/App.tsx');
 // Das schliessende `})` OHNE Semikolon, seit der Plan-Druck (#123) den Aufruf
@@ -224,13 +254,13 @@ const app = lies('../src/App.tsx');
 // und wurde an einer richtigen Aenderung rot — sie mass die Zeichensetzung
 // und nicht die Zusage. Gemeint ist: im Aufruf steht `stamp`.
 assert.ok(
-  /planContentFingerprint\(/.test(app) && /stamp,?\s*\n?\s*\}\)/.test(app.slice(app.indexOf('composePlot('))),
+  /planContentFingerprint\(/.test(app) && /stamp,?\s*\n?\s*\}, t\)/.test(app.slice(app.indexOf('composePlot('))),
   'App.tsx reicht keinen Stempel an composePlot',
 );
 
 const plot = lies('../src/utils/plotExport.ts');
-assert.ok(/stampLine\(info\.stamp\)/.test(plot), 'der Plan-Ausdruck zeichnet die Stempelzeile nicht');
-assert.ok(/\['Stand', standText\(info\.stamp\)\]/.test(plot), 'im Titelblock fehlt die Zeile „Stand"');
+assert.ok(/stampLine\(info\.stamp, t\)/.test(plot), 'der Plan-Ausdruck zeichnet die Stempelzeile nicht');
+assert.ok(/\[t\('plot\.stand', 'Version'\), standText\(info\.stamp, t\)\]/.test(plot), 'im Titelblock fehlt die Zeile „Stand"');
 assert.ok(
   /const stampH = info\.stamp \? /.test(plot),
   'die Fusszeile waechst nicht nur mit Stempel — ohne ihn muss der Ausdruck unveraendert bleiben',

@@ -40,15 +40,17 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  canEditColumn,
-  editableColumns,
-  visibleColumns,
-  FOREIGN_COLUMN_REASON,
-  LIVE_REASON,
-  OBSERVER_REASON,
-  UNOWNED_REASON,
-  type ColumnDef,
+  canEditColumn as canEditColumnVon, editableColumns, visibleColumns, foreignColumnReason,
+  liveReason, observerReason, unownedReason, type ColumnDef
 } from '../src/core/orderAccess.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const canEditColumn = aufDeutsch(canEditColumnVon, 4);
+const FOREIGN_COLUMN_REASON = foreignColumnReason(tDe);
+const LIVE_REASON = liveReason(tDe);
+const OBSERVER_REASON = observerReason(tDe);
+const UNOWNED_REASON = unownedReason(tDe);
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const lies = (p: string) => readFileSync(join(hier, p), 'utf8');

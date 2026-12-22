@@ -40,6 +40,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import { CIRCUIT_WATTS, circuitBreakdown, type Circuit } from './patch';
 
@@ -73,11 +74,13 @@ export const TEMPLATE_PHASES: Readonly<Record<PhaseTemplate, readonly Phase[]>> 
   ABC: ['L1', 'L2', 'L3'],
 };
 
-export const TEMPLATE_LABEL: Readonly<Record<PhaseTemplate, string>> = {
-  A: 'A — einphasig (nur L1)',
-  AB: 'AB — zwei Phasen (L1, L2)',
-  AC: 'AC — zwei Phasen (L1, L3)',
-  ABC: 'ABC — Drehstrom (L1, L2, L3)',
+export const templateLabel = (p: PhaseTemplate, t: Translate = sourceText): string => {
+  switch (p) {
+    case 'A': return t('sch.pwr.tplA', 'A — single phase (L1 only)');
+    case 'AB': return t('sch.pwr.tplAB', 'AB — two phases (L1, L2)');
+    case 'AC': return t('sch.pwr.tplAC', 'AC — two phases (L1, L3)');
+    case 'ABC': return t('sch.pwr.tplABC', 'ABC — three-phase (L1, L2, L3)');
+  }
 };
 
 /**
@@ -286,7 +289,9 @@ export function circuitByFixture(plan: DistributionPlan): Map<string, CircuitAss
   return m;
 }
 
-export const CIRCUIT_HEADERS = ['Kreis', 'Phase', 'Leuchten', 'W', 'A', 'Auslastung'] as const;
+export const circuitHeaders = (t: Translate = sourceText): string[] => [
+  t('doc.circuit', 'Circuit'), t('doc.phase', 'Phase'), t('doc.fixtures', 'Fixtures'), 'W', 'A', t('doc.utilization', 'Load'),
+];
 
 /**
  * Die Kreis-Liste — eines der zwoelf Blaetter aus Bedarf 143, und das erste,
@@ -294,9 +299,10 @@ export const CIRCUIT_HEADERS = ['Kreis', 'Phase', 'Leuchten', 'W', 'A', 'Auslast
  */
 export function circuitTable(
   plan: DistributionPlan,
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   return {
-    header: [...CIRCUIT_HEADERS],
+    header: circuitHeaders(t),
     rows: plan.assignments.map((a) => [
       circuitLabel(a),
       PHASE_LABEL[a.phase],
@@ -308,13 +314,15 @@ export function circuitTable(
   };
 }
 
-export const PHASE_HEADERS = ['Phase', 'Kreise', 'W', 'A'] as const;
+export const phaseHeaders = (t: Translate = sourceText): string[] =>
+  [t('doc.phase', 'Phase'), t('doc.circuits', 'Circuits'), 'W', 'A'];
 
 export function phaseTable(
   plan: DistributionPlan,
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   return {
-    header: [...PHASE_HEADERS],
+    header: phaseHeaders(t),
     rows: plan.phases.map((p) => [
       PHASE_LABEL[p.phase],
       p.circuits,

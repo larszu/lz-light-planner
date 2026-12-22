@@ -146,6 +146,8 @@ assert.deepEqual(normalizeLuxSeries([null, { id: 'a', name: 'A', tolerance: -3, 
   assert.match(app, /setLuxSeries\(normalizeLuxSeries\(data\.luxSeries\)\)/, 'beim Laden bleiben fremde Messreihen stehen');
   assert.match(app, /onAddLuxPoint=\{handleAddLuxPoint\}/);
   assert.match(lies('../src/components/menuModel.ts'), /'menu\.lux'/);
+  // Ein Punkt am Gesicht und der Belichtungsmesser (#152) messen an derselben Stelle.
+  assert.match(lies('../src/components/LuxAcceptanceDialog.tsx'), /z: Math\.round\(facePoint\(p, stageElements\)\.z/);
   assert.match(lies('../src/components/PlanCanvas.tsx'), /activeTool === 'luxpoint'\) \{ onAddLuxPoint/);
 }
 

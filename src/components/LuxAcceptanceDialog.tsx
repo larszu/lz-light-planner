@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { LuxPoint, LuxSeries, Person, Scene } from '../types';
+import type { LuxPoint, LuxSeries, Person, Scene, StageElement } from '../types';
 import {
   acceptanceTable, addReading, compare, countSeries, currentReading, DEFAULT_TOLERANCE,
   lightKey, plannedLux, sceneFixtures, type LightState, type Verdict,
 } from '../core/luxAcceptance';
+import { facePoint } from '../core/subjectMeter';
 import { documentFingerprint, stampForStand } from '../core/documentStamp';
 import { tableToCsv } from '../core/documentTables';
 import { format, useTranslation } from '../i18n';
@@ -13,6 +14,7 @@ interface Props {
   series: LuxSeries[];
   scenes: Scene[];
   persons: Person[];
+  stageElements: StageElement[];
   light: LightState;
   projectName: string;
   /** Messreihe, die beim Oeffnen gezeigt wird (nach dem Setzen im Plan). */
@@ -58,7 +60,7 @@ const mitVorzeichen = (n: number, stellen: number, sprache: string): string => {
 };
 
 const LuxAcceptanceDialog: React.FC<Props> = ({
-  series, scenes, persons, light, projectName, initialSeriesId, onChange, onPlaceInPlan, onExport, onClose,
+  series, scenes, persons, stageElements, light, projectName, initialSeriesId, onChange, onPlaceInPlan, onExport, onClose,
 }) => {
   const { t, language } = useTranslation();
   const [seriesId, setSeriesId] = useState(initialSeriesId ?? series[0]?.id);
@@ -121,8 +123,8 @@ const LuxAcceptanceDialog: React.FC<Props> = ({
         id: neueId('luxp'),
         name: p.label || t('lux.person', 'Person'),
         x: p.x, y: p.y,
-        // Kopfmitte des Koerpers, wie ihn die 3D-Ansicht zeichnet.
-        z: Math.round(p.height * 0.85 * 100) / 100,
+        // Derselbe Messpunkt wie beim Belichtungsmesser am Motiv: Pose und Podest zaehlen.
+        z: Math.round(facePoint(p, stageElements).z * 100) / 100,
         facing: p.facing ?? 270,
         readings: [],
       }],

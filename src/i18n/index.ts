@@ -28,6 +28,7 @@
 // Verwendung:  const { t } = useTranslation();  t('menu.file', 'File')
 // Die Sprache lebt im uiStore (passend zu einem Wirt, dem sie gehoert).
 // ───────────────────────────────────────────────────────────────────────────
+import { useCallback } from 'react';
 import { useUiStore } from '../store/uiStore';
 import { de } from './de';
 
@@ -59,25 +60,18 @@ export function translate(language: Language, key: string, en: string): string {
   return WOERTERBUECHER[language]?.[key] ?? en;
 }
 
-/**
- * Platzhalter einsetzen: format(t('x', 'Delete all {n}'), { n: 5 }).
- *
- * WARUM ES DAS BRAUCHT, statt einen Satz aus mehreren `t()`-Aufrufen
- * zusammenzusetzen: die Wortstellung gehoert zur Sprache. „Alle {n} löschen"
- * und „Delete all {n}" stellen Zahl und Verb verschieden; wer den Satz aus
- * Bruchstuecken baut, friert eine Reihenfolge ein und bekommt in jeder
- * weiteren Sprache Kauderwelsch. Ein Schluessel, ein ganzer Satz.
- */
-export function format(vorlage: string, werte: Record<string, string | number>): string {
-  return vorlage.replace(/\{(\w+)\}/g, (_, k) => (werte[k] === undefined ? `{${k}}` : String(werte[k])));
-}
+/** Platzhalter einsetzen. Steht in `core/text.ts`, weil auch die Rechenmodule Saetze bilden. */
+export { format } from '../core/text';
 
 /** Hook: liefert ein an die Sprache gebundenes `t(key, en)` plus die Sprache. */
 export function useTranslation() {
   const language = useUiStore((s) => s.language);
   const setLanguage = useUiStore((s) => s.setLanguage);
+  // Fest je Sprache: so darf `t` in Abhaengigkeitslisten stehen, ohne dass dort
+  // jeder Durchlauf neu rechnet — und ein Rueckruf behaelt nicht die alte Sprache.
+  const t = useCallback((key: string, en: string) => translate(language, key, en), [language]);
   return {
-    t: (key: string, en: string) => translate(language, key, en),
+    t,
     language,
     setLanguage,
   };

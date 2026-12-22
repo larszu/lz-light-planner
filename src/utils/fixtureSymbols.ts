@@ -323,24 +323,3 @@ function roundedRect(
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
 }
-
-/**
- * Get a symbol category label (for legend/key).
- */
-export const SYMBOL_LABELS: Record<FixtureCategory, string> = {
-  profile: 'Profil (ERS)',
-  fresnel: 'Fresnel',
-  par: 'PAR',
-  wash: 'LED Wash',
-  spot: 'PC Spot',
-  beam: 'Beam',
-  'moving-wash': 'Moving Wash',
-  'moving-spot': 'Moving Spot',
-  'moving-beam': 'Moving Beam',
-  blinder: 'Blinder',
-  cyc: 'CYC',
-  flood: 'Flood',
-  followspot: 'Followspot',
-  'led-panel': 'LED Panel',
-  custom: 'Custom',
-};

@@ -3,6 +3,7 @@
 // saved project. The (potentially large) floor-plan bitmap is dropped from
 // snapshots — diffs cover the rig, not the imported plan image.
 import type { ProjectData } from '../types';
+import { sourceText, type Translate } from '../core/text';
 
 export interface ProjectVersion {
   id: string;
@@ -34,12 +35,12 @@ function persist(list: ProjectVersion[]) {
   localStorage.setItem(KEY, JSON.stringify(list));
 }
 
-export function saveVersion(projectId: string, label: string, doc: ProjectData): ProjectVersion {
+export function saveVersion(projectId: string, label: string, doc: ProjectData, t: Translate = sourceText): ProjectVersion {
   const slim: ProjectData = { ...doc, floorPlan: undefined };
   const version: ProjectVersion = {
     id: 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
     projectId,
-    label: label.trim() || new Date().toLocaleString('de-DE'),
+    label: label.trim() || new Date().toLocaleString(t('doc.locale', 'en-GB')),
     savedAt: new Date().toISOString(),
     doc: slim,
   };
@@ -54,7 +55,7 @@ export function saveVersion(projectId: string, label: string, doc: ProjectData):
   try {
     persist(list);
   } catch {
-    throw new Error('Lokaler Speicher voll – ältere Versionen löschen oder Grundriss verkleinern.');
+    throw new Error(t('version.storageFull', 'Local storage is full – delete older versions or make the floor plan smaller.'));
   }
   return version;
 }

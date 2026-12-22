@@ -41,6 +41,7 @@
 //
 // REIN: keine Uhr, kein Store, kein IO. Der Zeitpunkt kommt vom Aufrufer.
 // ───────────────────────────────────────────────────────────────────────────
+import { format, sourceText, type Translate } from './text.ts';
 import type { PlacedFixture, Truss, WorkNote, WorkNoteTarget } from '../types.ts';
 
 /** Gleiches Ziel? Verglichen wird die Art PLUS die Id, nie die Id allein. */
@@ -113,8 +114,8 @@ export interface NoteGroup {
 }
 
 /** Beschriftung einer Leuchte, so wie sie in der Liste steht. */
-export const fixtureLabel = (f: PlacedFixture, channel = 'Kanal'): string =>
-  [f.channel != null ? `${channel} ${f.channel}` : f.unitNumber, f.fixture?.name]
+export const fixtureLabel = (f: PlacedFixture, t: Translate = sourceText): string =>
+  [f.channel != null ? format(t('doc.channelN', 'Channel {n}'), { n: f.channel }) : f.unitNumber, f.fixture?.name]
     .filter(Boolean)
     .join(' · ') || f.id;
 
@@ -129,7 +130,7 @@ export function groupNotes(
   notes: readonly WorkNote[],
   fixtures: readonly PlacedFixture[],
   trusses: readonly Truss[],
-  labels: { plan: string; truss: string; channel?: string } = { plan: 'Ganzer Plan', truss: 'Traverse' },
+  t: Translate = sourceText,
 ): NoteGroup[] {
   const fById = new Map(fixtures.map((f) => [f.id, f]));
   const tById = new Map(trusses.map((t) => [t.id, t]));
@@ -145,19 +146,19 @@ export function groupNotes(
     });
   };
 
-  push(labels.plan, { kind: 'plan' }, notes.filter((n) => n.target.kind === 'plan'));
+  push(t('sch.notes.plan', 'Whole plan'), { kind: 'plan' }, notes.filter((n) => n.target.kind === 'plan'));
 
-  for (const t of trusses) {
+  for (const tr of trusses) {
     push(
-      t.label || labels.truss,
-      { kind: 'truss', trussId: t.id },
-      notes.filter((n) => n.target.kind === 'truss' && n.target.trussId === t.id),
+      tr.label || t('sch.notes.truss', 'Truss'),
+      { kind: 'truss', trussId: tr.id },
+      notes.filter((n) => n.target.kind === 'truss' && n.target.trussId === tr.id),
     );
   }
 
   for (const f of fixtures) {
     push(
-      fixtureLabel(f, labels.channel),
+      fixtureLabel(f, t),
       { kind: 'fixture', fixtureId: f.id },
       notes.filter((n) => n.target.kind === 'fixture' && n.target.fixtureId === f.id),
     );
@@ -183,18 +184,22 @@ export function workNotesTable(
   notes: readonly WorkNote[],
   fixtures: readonly PlacedFixture[],
   trusses: readonly Truss[],
+  t: Translate = sourceText,
 ): WorkNotesTable {
-  const groups = groupNotes(notes, fixtures, trusses);
+  const groups = groupNotes(notes, fixtures, trusses, t);
+  const stand = (n: WorkNote): string => (n.done ? t('sch.notes.done', 'done') : t('sch.notes.open', 'open'));
   const rows: string[][] = [];
   for (const g of groups) {
     for (const n of g.notes) {
-      rows.push([g.label, n.done ? 'erledigt' : 'offen', n.text, n.by ?? '', n.at]);
+      rows.push([g.label, stand(n), n.text, n.by ?? '', n.at]);
     }
   }
   for (const n of staleNotes(notes, fixtures, trusses)) {
-    rows.push(['Ziel entfernt', n.done ? 'erledigt' : 'offen', n.text, n.by ?? '', n.at]);
+    rows.push([t('sch.notes.stale', 'Target removed'), stand(n), n.text, n.by ?? '', n.at]);
   }
-  return { header: ['Ziel', 'Stand', 'Notiz', 'Von', 'Wann'], rows };
+  return { header: [
+    t('doc.target', 'Target'), t('doc.state', 'State'), t('doc.note', 'Note'), t('doc.by', 'By'), t('doc.when', 'When'),
+  ], rows };
 }
 
 /**

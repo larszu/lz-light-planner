@@ -18,6 +18,7 @@
 // bedeutet auch: bereits gedruckte Blaetter melden sich danach einmalig als
 // abweichend. Kein Grund, es zu lassen — ein Grund, es nicht nebenbei zu tun.
 // ───────────────────────────────────────────────────────────────────────────
+import { sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import { fixtureCounts, colorCounts } from './patch';
 import { gelLibrary } from './gelLibrary';
@@ -44,27 +45,34 @@ export const scheduleOrder = (fixtures: PlacedFixture[]): PlacedFixture[] =>
   [...fixtures].sort((a, b) => (a.channel ?? 1e9) - (b.channel ?? 1e9) || a.y - b.y || a.x - b.x);
 
 /** Instrument Schedule — eine Zeile je Leuchte. */
-export const scheduleTable = (fixtures: PlacedFixture[]): DocumentTable => ({
-  header: ['Unit', 'Kanal', 'Universe', 'Adresse', 'Typ', 'Hersteller', 'X (m)', 'Y (m)', 'Höhe (m)', 'Gel', 'Zweck', 'Fokussiert', 'Fokus-Notiz', 'W', 'kg'],
+export const scheduleTable = (fixtures: PlacedFixture[], t: Translate = sourceText): DocumentTable => ({
+  header: [
+    t('doc.unit', 'Unit'), t('doc.channel', 'Channel'), t('doc.universe', 'Universe'), t('doc.address', 'Address'), t('doc.type', 'Type'),
+    t('doc.manufacturer', 'Manufacturer'), 'X (m)', 'Y (m)', t('doc.heightM', 'Height (m)'), t('doc.gel', 'Gel'),
+    t('doc.purpose', 'Purpose'), t('doc.focused', 'Focused'), t('doc.focusNote', 'Focus note'), 'W', 'kg',
+  ],
   rows: scheduleOrder(fixtures).map((f) => [
     f.unitNumber ?? '', f.channel ?? '', f.universe ?? '', f.dmxAddress ?? '',
     f.fixture.name, f.fixture.manufacturer, f.x, f.y, f.mountingHeight,
-    gelCodes(f.gelFilterIds), f.purpose ?? '', f.focused ? 'ja' : '', f.focusNote ?? '',
+    gelCodes(f.gelFilterIds), f.purpose ?? '', f.focused ? t('doc.yes', 'yes') : '', f.focusNote ?? '',
     f.fixture.wattage, f.fixture.weight,
   ]),
 });
 
 /** Geraeteliste — eine Zeile je Typ, mit Stueckzahl. */
-export const inventoryTable = (fixtures: PlacedFixture[]): DocumentTable => ({
-  header: ['Anzahl', 'Hersteller', 'Typ', 'W/Stk', 'kg/Stk', 'W gesamt', 'kg gesamt'],
+export const inventoryTable = (fixtures: PlacedFixture[], t: Translate = sourceText): DocumentTable => ({
+  header: [
+    t('doc.count', 'Count'), t('doc.manufacturer', 'Manufacturer'), t('doc.type', 'Type'), t('doc.wattsEach', 'W each'),
+    t('doc.kgEach', 'kg each'), t('doc.wattsTotal', 'W total'), t('doc.kgTotal', 'kg total'),
+  ],
   rows: fixtureCounts(fixtures).map((c) => [
     c.count, c.manufacturer, c.name, c.watts, c.weight, c.count * c.watts, (c.count * c.weight).toFixed(1),
   ]),
 });
 
 /** Farbliste — eine Zeile je Folie, mit Stueckzahl. */
-export const colorTable = (fixtures: PlacedFixture[]): DocumentTable => ({
-  header: ['Anzahl', 'Marke', 'Code', 'Name', 'Typ'],
+export const colorTable = (fixtures: PlacedFixture[], t: Translate = sourceText): DocumentTable => ({
+  header: [t('doc.count', 'Count'), t('doc.brand', 'Brand'), t('doc.code', 'Code'), t('doc.name', 'Name'), t('doc.type', 'Type')],
   rows: colorCounts(fixtures).map((c) => [c.count, c.brand, c.code, c.name, c.type]),
 });
 
@@ -81,12 +89,12 @@ export const colorTable = (fixtures: PlacedFixture[]): DocumentTable => ({
  * Byte-Order-Mark setzt erst der Download-Weg: sie gehoert zur Datei, nicht
  * zum Dokument.
  */
-export const tableToCsv = (table: DocumentTable, stamp?: DocumentStamp): string => {
+export const tableToCsv = (table: DocumentTable, stamp?: DocumentStamp, t: Translate = sourceText): string => {
   const esc = (v: StampCell) => {
     const s = String(v ?? '');
     return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const zeilen: StampCell[][] = [table.header, ...table.rows];
-  if (stamp) zeilen.push(csvStampRow(stamp, table.header.length));
+  if (stamp) zeilen.push(csvStampRow(stamp, table.header.length, t));
   return zeilen.map((r) => r.map(esc).join(';')).join('\r\n');
 };

@@ -42,15 +42,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  NOT_PATCHED,
-  NO_LABEL,
-  parseAddress,
-  parseConsolePatch,
-  patchReturn,
-  returnFindings,
-  returnTable,
+  notPatched, noLabel, parseAddress, parseConsolePatch as parseConsolePatchVon,
+  patchReturn as patchReturnVon, returnFindings, returnTable as returnTableVon
 } from '../src/core/consolePatch.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const NOT_PATCHED = notPatched(tDe);
+const NO_LABEL = noLabel(tDe);
+const parseConsolePatch = aufDeutsch(parseConsolePatchVon, 1);
+const patchReturn = aufDeutsch(patchReturnVon, 2);
+const returnTable = aufDeutsch(returnTableVon, 1);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -82,6 +85,14 @@ const leuchte = (
   assert.deepEqual(semikolon.rows[0], {
     line: 2, channel: 1, universe: 1, address: 25, label: 'Front SL', type: 'Source Four 26',
   });
+
+  // Die eigenen Listen gibt es seit #201 in beiden Sprachen; beide Koepfe
+  // muessen sich lesen lassen, auch Dateien von frueher.
+  const englisch = parseConsolePatch('Channel;Address;Type;Label\n1;1/25;S4;Front\n');
+  const deutsch = parseConsolePatch('Kanal;Adresse;Typ;Bezeichnung\n1;1/25;S4;Front\n');
+  assert.equal(deutsch.rows.length, 1);
+  assert.deepEqual(deutsch.rows, englisch.rows);
+  assert.deepEqual(deutsch.ignored, []);
 
   const tab = parseConsolePatch('Chan\tDMX\tType\n7\t1/100\tMac Aura\n');
   assert.equal(tab.delimiter, '\t');

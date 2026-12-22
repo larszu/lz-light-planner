@@ -90,17 +90,18 @@ export interface MenuGroup {
 type Uebersetzen = (key: string, fallback: string) => string;
 
 export function buildMenus(p: MenuBarProps, t: Uebersetzen): MenuGroup[] {
+  const ctrl = t('menu.ctrlKey', 'Ctrl');
   return [
     // DIE REIHENFOLGE IST DIE DES CABLE PLANNERS: File · Edit · Tools · View
     // · Help. Sie ist keine Geschmacksfrage — wer zwischen zwei Werkzeugen
     // der Suite wechselt, greift nach Muskelgedaechtnis und nicht nach dem
     // Wort. `scripts/chrome-parity.mjs` in der Suite misst sie in allen Apps.
     { id: 'file', label: t('menu.file', 'File'), items: [
-      { label: t('menu.new', 'New project'), shortcut: 'Strg+N', onClick: p.onNew },
+      { label: t('menu.new', 'New project'), shortcut: `${ctrl}+N`, onClick: p.onNew },
       { label: t('menu.load', 'Open… (browser)'), onClick: p.onLoad },
       { label: t('menu.loadFile', 'Open project file…'), onClick: p.onLoadFromFile },
       { label: '', separator: true },
-      { label: t('menu.save', 'Save (browser)'), shortcut: 'Strg+S', onClick: p.onSave },
+      { label: t('menu.save', 'Save (browser)'), shortcut: `${ctrl}+S`, onClick: p.onSave },
       // „Save as…" ist hier NICHT derselbe Aufruf mit anderem Namen: er
       // schreibt in eine DATEI statt in den Browser-Speicher. Zwei Eintraege
       // mit einem Verhalten waeren einer zu viel.
@@ -118,12 +119,12 @@ export function buildMenus(p: MenuBarProps, t: Uebersetzen): MenuGroup[] {
       { label: t('menu.exportPdf', 'Export as PDF…'), onClick: () => p.onExport('pdf') },
     ] },
     { id: 'edit', label: t('menu.edit', 'Edit'), items: [
-      { label: t('menu.undo', 'Undo'), shortcut: 'Strg+Z', onClick: p.onUndo },
-      { label: t('menu.redo', 'Redo'), shortcut: 'Strg+Y', onClick: p.onRedo },
+      { label: t('menu.undo', 'Undo'), shortcut: `${ctrl}+Z`, onClick: p.onUndo },
+      { label: t('menu.redo', 'Redo'), shortcut: `${ctrl}+Y`, onClick: p.onRedo },
       { label: '', separator: true },
-      { label: t('menu.copy', 'Copy'), shortcut: 'Strg+C', onClick: p.onCopy },
-      { label: t('menu.paste', 'Paste'), shortcut: 'Strg+V', onClick: p.onPaste },
-      { label: t('menu.duplicate', 'Duplicate'), shortcut: 'Strg+D', onClick: p.onDuplicate },
+      { label: t('menu.copy', 'Copy'), shortcut: `${ctrl}+C`, onClick: p.onCopy },
+      { label: t('menu.paste', 'Paste'), shortcut: `${ctrl}+V`, onClick: p.onPaste },
+      { label: t('menu.duplicate', 'Duplicate'), shortcut: `${ctrl}+D`, onClick: p.onDuplicate },
       { label: '', separator: true },
       { label: t('menu.changes', 'History & changes…'), onClick: p.onChanges },
       { label: t('menu.versions', 'Versions & comparison…'), onClick: p.onVersions },

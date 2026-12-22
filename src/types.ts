@@ -533,6 +533,15 @@ export interface CameraView {
   aimY: number;
   fov: number;          // vertical field of view (degrees) – the "focal length"
   label: string;
+  /** Belichtung fuer den Belichtungsmesser am Motiv (#152). */
+  exposure?: CameraExposure;
+}
+
+export interface CameraExposure {
+  aperture: number;     // f-number
+  iso: number;
+  shutter: number;      // 1/x s
+  nd: number;           // stops
 }
 
 // ── Arbeits-Notizen aus der Technischen Probe (Bedarf 71) ────────────
