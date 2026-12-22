@@ -32,8 +32,16 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** Wo ein Leser anfaengt. Alles andere muss von hier aus verlinkt sein. */
 const EINSTIEGE = ['README.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'TESTING.md', 'SECURITY.md'];
 
-/** Verzeichnisse, die kein Leser durchsucht und in denen fremder Text liegt. */
-const UEBERSPRINGEN = new Set(['node_modules', 'dist', 'build', 'release', 'coverage']);
+/**
+ * Verzeichnisse, die kein Leser durchsucht und in denen fremder Text liegt.
+ *
+ * `ios` gehoert dazu, seit die iPhone-App drin ist: `cap add ios` legt ein
+ * Xcode-Geruest mit eigenem README an (ios/App/CapApp-SPM/README.md). Das ist
+ * Capacitors Text, nicht unserer — ihn vom README aus zu verlinken waere
+ * genau die Art Alibi-Verlinkung, gegen die dieser Lauf gebaut ist. Die Doku
+ * der App steht in docs/ios.md und ist verlinkt.
+ */
+const UEBERSPRINGEN = new Set(['node_modules', 'dist', 'build', 'release', 'coverage', 'ios']);
 
 const alleDokumente = (): string[] => {
   const treffer: string[] = [];

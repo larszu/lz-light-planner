@@ -43,12 +43,21 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  CABLE_HEADERS, KIND_LABEL, LENGTH_BASIS_NOTE, NOT_SET, cableGaps, cableRuns, cableTable,
-  cableTotals,
+  cableHeaders, runKindLabel, LENGTH_BASIS_NOTE, NOT_SET, cableGaps as cableGapsVon,
+  cableRuns as cableRunsVon, cableTable as cableTableVon, cableTotals
 } from '../src/core/rigCables.ts';
 import { mvrOmissions } from '../src/core/fixtureGroups.ts';
+import { de } from '../src/i18n/de.ts';
 import { CIRCUIT_AMPS, MAINS_VOLTAGE } from '../src/core/powerDistribution.ts';
 import type { PlacedFixture, Truss } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const CABLE_HEADERS = cableHeaders(tDe);
+const KIND_LABEL = { power: runKindLabel('power', tDe), data: runKindLabel('data', tDe) };
+const cableGaps = aufDeutsch(cableGapsVon, 2);
+const cableRuns = aufDeutsch(cableRunsVon, 3);
+const cableTable = aufDeutsch(cableTableVon, 1);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -268,7 +277,8 @@ const lampe = (
   const kabel = o.find((x) => x.kind === 'cables')!;
   assert.equal(kabel.count, cableRuns(rig, [traverse]).length,
     'die genannte Zahl stammt nicht aus derselben Rechnung wie die Liste');
-  assert.match(kabel.message, /Kabelliste/);
+  // Die Suite-Kopie setzt `dlg.` vor den Schluessel.
+  assert.match(Object.entries(de).find(([k]) => k.endsWith('sch.exp.omitNote.cables'))?.[1] ?? '', /Kabelliste/);
 
   // Ein leerer Plan meldet auch hier nichts.
   const leer = mvrOmissions([], [], [], 0).map((x) => x.kind);
@@ -279,16 +289,16 @@ const lampe = (
 // ── 8. Der Weg ist verdrahtet ──────────────────────────────────────────────
 {
   const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
-  assert.match(dialog, /cableRuns\(fixtures, trusses, phaseTemplate\)/,
+  assert.match(dialog, /cableRuns\(fixtures, trusses, phaseTemplate, t\)/,
     'der Dialog rechnet die Wege nicht aus dem Plan');
   assert.match(dialog, /cableTotals\(kabelWege\)/, 'die Summen fehlen');
-  assert.match(dialog, /cableGaps\(fixtures, kabelWege\)/, 'die Luecken fehlen');
+  assert.match(dialog, /cableGaps\(fixtures, kabelWege, t\)/, 'die Luecken fehlen');
   assert.match(dialog, /LENGTH_BASIS_NOTE/,
     'die Grundlage der Laengen steht nicht am Blatt');
-  assert.match(dialog, /'kabelliste\.csv'/, 'die Liste laesst sich nicht ausgeben');
+  assert.match(dialog, /'sch\.file\.cables', 'cable-list'\)\}\.csv`/, 'die Liste laesst sich nicht ausgeben');
   // Der Export geht ueber `exportTable` und traegt damit denselben Stempel wie
   // die anderen Blaetter (ADR-004) — ein eigener Download-Weg umginge ihn.
-  assert.match(dialog, /exportTable\(\s*'kabelliste\.csv'/,
+  assert.match(dialog, /exportTable\(\s*`\$\{t\('sch\.file\.cables'/,
     'die Kabelliste geht an der Stempel-Engstelle vorbei');
 
   // Dass DIESER Waechter im CI laeuft, prueft `ci:complete` — an EINER

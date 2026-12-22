@@ -37,14 +37,16 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { sourceText, type Translate } from './text';
 import type { FixtureGroup, PlacedFixture, Truss } from '../types';
 import {
   DEFAULT_TEMPLATE, type PhaseTemplate, circuitLabel, distributionFor,
 } from './powerDistribution';
+import { mvrAddress, mvrChannel, unitNumberChanges } from './mvrExport';
 import { cableRuns } from './rigCables';
 
 /** Was auf dem Blatt steht, wo eine Gruppe keinen Namen bekommen hat. */
-export const UNNAMED_GROUP = 'ohne Namen';
+export const unnamedGroup = (t: Translate = sourceText): string => t('doc.unnamed', 'unnamed');
 /** Was in einer Spalte steht, die für dieses Mitglied leer ist. */
 export const NO_VALUE = '—';
 
@@ -77,7 +79,8 @@ export interface ResolvedGroup {
 }
 
 /** Der Name einer Gruppe, wie er auf ein Blatt gehört. */
-export const groupLabel = (g: FixtureGroup): string => g.label.trim() || UNNAMED_GROUP;
+export const groupLabel = (g: FixtureGroup, t: Translate = sourceText): string =>
+  g.label.trim() || unnamedGroup(t);
 
 /**
  * Gruppen mit ihren Leuchten auflösen.
@@ -89,6 +92,7 @@ export function resolveGroups(
   groups: readonly FixtureGroup[],
   fixtures: readonly PlacedFixture[],
   trussLabel?: (fixtureId: string) => string | undefined,
+  t: Translate = sourceText,
 ): ResolvedGroup[] {
   const byId = new Map(fixtures.map((f) => [f.id, f]));
   return groups.map((g) => {
@@ -110,11 +114,12 @@ export function resolveGroups(
     // beide Blätter nebeneinander lesbar bleiben.
     members.sort((a, b) => (a.channel ?? 1e9) - (b.channel ?? 1e9)
       || (a.unitNumber ?? '').localeCompare(b.unitNumber ?? '', 'de'));
-    return { id: g.id, label: groupLabel(g), members, missing };
+    return { id: g.id, label: groupLabel(g, t), members, missing };
   });
 }
 
-export const GROUP_HEADERS = ['Gruppe', 'Kanal', 'Unit', 'Typ', 'Position'] as const;
+export const groupHeaders = (t: Translate = sourceText): string[] =>
+  [t('doc.group', 'Group'), t('doc.channel', 'Channel'), t('doc.unit', 'Unit'), t('doc.type', 'Type'), t('doc.position', 'Position')];
 
 /**
  * Das Gruppen-Blatt — eine Zeile je Mitglied.
@@ -125,6 +130,7 @@ export const GROUP_HEADERS = ['Gruppe', 'Kanal', 'Unit', 'Typ', 'Position'] as c
  */
 export function groupTable(
   resolved: readonly ResolvedGroup[],
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   const rows: (string | number)[][] = [];
   for (const g of resolved) {
@@ -143,20 +149,19 @@ export function groupTable(
       rows.push([g.label, NO_VALUE, NO_VALUE, NO_VALUE, NO_VALUE]);
     }
   }
-  return { header: [...GROUP_HEADERS], rows };
+  return { header: groupHeaders(t), rows };
 }
 
 // ─── Was der MVR-Export NICHT mitnimmt ─────────────────────────────────────
 
 export type OmissionKind =
-  | 'trusses' | 'groups' | 'gels' | 'purposes' | 'notes' | 'circuits' | 'cables';
+  | 'addresses' | 'badAddresses' | 'channels' | 'badChannels' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
 
+/** Den Satz dazu bildet der Dialog (`omissionNote`): er steht in der Sprache des Nutzers. */
 export interface MvrOmission {
   kind: OmissionKind;
   /** Wie viele Dinge betroffen sind. 0 heisst: der Fall tritt hier nicht auf. */
   count: number;
-  /** Was fehlt, in einem Satz. */
-  message: string;
 }
 
 /**
@@ -181,41 +186,48 @@ export function mvrOmissions(
 ): MvrOmission[] {
   const out: MvrOmission[] = [];
 
+  // Zuerst der Patch: eine Lampe ohne Adresse bleibt am Pult dunkel. Beide Male
+  // stand bis hierher die Listennummer in der Datei, ohne ein Wort.
+  //
+  // „Fehlt" und „passt nicht hinein" sind zwei Faelle: ein Art-Net-Plan darf auf
+  // Universe 0 liegen und zeigt dort eine Adresse. Wer dann „ohne DMX-Adresse"
+  // liest und dem Rat folgt, patcht die Lampe auf ein anderes Universe.
+  const eingetragen = (f: PlacedFixture): boolean => f.universe != null && f.dmxAddress != null;
+  const ohneAdresse = fixtures.filter((f) => !eingetragen(f)).length;
+  if (ohneAdresse > 0) out.push({ kind: 'addresses', count: ohneAdresse });
+  const fremdeAdresse = fixtures.filter((f) => eingetragen(f) && mvrAddress(f) == null).length;
+  if (fremdeAdresse > 0) out.push({ kind: 'badAddresses', count: fremdeAdresse });
+
+  const ohneKanal = fixtures.filter((f) => f.channel == null).length;
+  if (ohneKanal > 0) out.push({ kind: 'channels', count: ohneKanal });
+  const fremderKanal = fixtures.filter((f) => f.channel != null && mvrChannel(f) == null).length;
+  if (fremderKanal > 0) out.push({ kind: 'badChannels', count: fremderKanal });
+
   if (trusses.length > 0) {
-    out.push({
-      kind: 'trusses',
-      count: trusses.length,
-      message: 'MVR bildet hier nur die Lampen ab — die Traversen sind nicht in der Datei.',
-    });
+    out.push({ kind: 'trusses', count: trusses.length });
   }
+
+  // Die Matrix traegt Ort und Strahlrichtung. Die Drehung des Gehaeuses um den
+  // Strahl rechnet das Lichtmodell mit (ovaler Strahl, Fluegeltore); in der
+  // Datei fehlt sie.
+  const gedreht = fixtures.filter((f) => (f.bodyRotation || 0) % 360 !== 0).length;
+  if (gedreht > 0) out.push({ kind: 'rotations', count: gedreht });
+
+  const andereUnit = fixtures.filter(unitNumberChanges).length;
+  if (andereUnit > 0) out.push({ kind: 'units', count: andereUnit });
+
   if (groups.length > 0) {
     out.push({
       kind: 'groups',
-      count: groups.length,
       // Der Kern des Bedarfs: das Format kennt keine Gruppen. Das ist keine
       // Nachlaessigkeit dieses Exports und laesst sich hier nicht heilen —
       // aber das Gruppen-Blatt daneben macht das Nachbauen kurz.
-      message: 'Das MVR-Format kennt keine Gruppen. Nimm das Gruppen-Blatt (CSV) mit — daraus baut sich die Struktur am Pult in Minuten nach.',
+      count: groups.length,
     });
   }
 
   const mitGel = fixtures.filter((f) => (f.gelFilterIds ?? []).length > 0).length;
-  if (mitGel > 0) {
-    out.push({
-      kind: 'gels',
-      count: mitGel,
-      message: 'Farbfolien stehen nicht in der MVR — dafür gibt es die Farbliste (CSV).',
-    });
-  }
-
-  const mitZweck = fixtures.filter((f) => (f.purpose ?? '').trim().length > 0).length;
-  if (mitZweck > 0) {
-    out.push({
-      kind: 'purposes',
-      count: mitZweck,
-      message: 'Der Zweck („Frontlicht Bühne") hat in MVR kein Feld und bleibt in diesem Projekt.',
-    });
-  }
+  if (mitGel > 0) out.push({ kind: 'gels', count: mitGel });
 
   // BEDARF 140/141 — die beiden Datenklassen, die das Austauschformat NICHT
   // hat und dieser Plan schon rechnet. Sie standen bis hierher nicht in dieser
@@ -229,10 +241,9 @@ export function mvrOmissions(
   if (kreise > 0) {
     out.push({
       kind: 'circuits',
-      count: kreise,
       // `mvrdevelopment/spec#158` hat den Kreis gegen die Spezifikation
       // vorgebracht; der Text kennt bis heute keine Entsprechung.
-      message: 'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
+      count: kreise,
     });
   }
 
@@ -240,21 +251,19 @@ export function mvrOmissions(
   if (wege > 0) {
     out.push({
       kind: 'cables',
-      count: wege,
       // `mvrdevelopment/spec#296` und `#288`, beide offen: das Format hat
       // keine Kabel-Entitaet und kein Pin-Patch.
-      message: 'MVR hat keine Kabel — nimm die Kabelliste (CSV) mit; die Wege stehen dort mit Länge und Stecker.',
+      count: wege,
     });
   }
 
   if (noteCount > 0) {
     out.push({
       kind: 'notes',
-      count: noteCount,
       // Bedarf 71 hat das ausdruecklich so entschieden: die Notiz bleibt im
       // eigenen Projekt. Hier steht sie als BEWUSSTE Auslassung, nicht als
       // Mangel — sonst laese sich die Liste, als sei etwas kaputt.
-      message: 'Arbeits-Notizen bleiben absichtlich im eigenen Projekt (Bedarf 71) und gehen in keinen Fremdformat-Export.',
+      count: noteCount,
     });
   }
 

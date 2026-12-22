@@ -151,7 +151,11 @@ export const GdtfImportButton: React.FC<{ onImport: (g: GdtfImport) => void }> =
               ...g.warnings,
             ].join(' '));
           } catch (err) {
-            setMsg(`${t('dmx.gdtfFail', 'GDTF could not be read')}: ${err instanceof Error ? err.message : String(err)}`);
+            setMsg([
+              `${t('dmx.gdtfFail', 'GDTF could not be read')}.`,
+              t('dmx.gdtfDamaged', 'The file is damaged, incomplete or not a GDTF file. Download it again.'),
+              `(${err instanceof Error ? err.message : String(err)})`,
+            ].join(' '));
           }
         }}
       />

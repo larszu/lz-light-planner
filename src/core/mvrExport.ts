@@ -9,8 +9,10 @@
 // fixture type from their own library — so this is a best-effort, widely
 // readable transfer of the plot layout and patch, which is the high-value part.
 import type { PlacedFixture, Truss } from '../types';
-import { footprint } from './patch';
+import { UNIVERSE_SIZE, modeOf } from './patch';
 import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
+import { SACN_MAX } from './universeIdentity';
+import { crc32 } from './zipRead';
 
 // BEDARF 144 — hier stand ein Zufalls-UUID-Erzeuger, und er war der Defekt.
 // Jeder Export vergab neue UUIDs, also beschrieb dieselbe Anlage bei jedem Mal
@@ -20,16 +22,43 @@ import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
 // Speichern, Neuladen und den Export von einem anderen Rechner; siehe
 // `mvrIdentity.ts`.
 
-const xmlEsc = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]!));
+/**
+ * Fassung des Exports, im Kopf der Datei als `providerVersion`.
+ *
+ * 1.0  y des Plans unveraendert: die Szene stand gespiegelt.
+ * 1.1  rechtshaendig, wie es die Spezifikation verlangt.
+ *
+ * Leser unterscheiden die beiden an dieser Nummer (der Shading-Simulator von
+ * lz-scopes dreht 1.0 selbst um). Wer die Lage im Raum aendert, zaehlt hoch.
+ */
+const EXPORT_VERSION = '1.1';
 
-// 4×3 MVR matrix (mm, Z-up): columns are the fixture's local X/Y/Z axes in world
-// space, then its position. The local −Z (GDTF beam axis) is aimed at the focus
+// XML 1.0 kennt keine Steuerzeichen und keine halben Zeichenpaare, auch nicht
+// maskiert. Eines davon in einem Lampennamen, und kein Leser oeffnet die Datei.
+const NOT_XML = /[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu;
+const xmlEsc = (s: string) => s.replace(NOT_XML, '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]!));
+
+/**
+ * Ein Punkt des Plans in der MVR-Szene.
+ *
+ * MVR ist rechtshaendig, z nach oben, in Millimetern. Der Plan hat x nach
+ * rechts und y nach UNTEN; mit der Hoehe nach oben ist das linkshaendig. Mit
+ * unveraendertem y waere die Szene ein Spiegelbild: fuer das Publikum sind
+ * links und rechts vertauscht. Deshalb −y — hier und nur hier, damit Standort
+ * und Zielpunkt nie auseinanderlaufen.
+ */
+const toScene = (x: number, y: number, height: number) => [x * 1000, -y * 1000, height * 1000];
+
+// 4×3 MVR matrix, four rows {u}{v}{w}{o}: the fixture's local X/Y/Z axes in the
+// scene, then its position. The local −Z (GDTF beam axis) is aimed at the focus
 // point so the rig reads with roughly correct focus on import.
 function aimMatrix(f: PlacedFixture): string {
-  const pos = [f.x * 1000, f.y * 1000, f.mountingHeight * 1000];
-  const aim = [f.aimX * 1000, f.aimY * 1000, 0];
+  const pos = toScene(f.x, f.y, f.mountingHeight);
+  const aim = toScene(f.aimX, f.aimY, 0);
   let dx = aim[0] - pos[0], dy = aim[1] - pos[1], dz = aim[2] - pos[2];
-  let len = Math.hypot(dx, dy, dz) || 1;
+  let len = Math.hypot(dx, dy, dz);
+  // Lampe am Boden, die auf sich selbst zielt: keine Richtung, also haengend.
+  if (len < 1e-6) { dz = -1; len = 1; }
   dx /= len; dy /= len; dz /= len;          // beam direction
   const z = [-dx, -dy, -dz];                // local +Z opposes the beam
   let up = Math.abs(z[2]) > 0.99 ? [0, 1, 0] : [0, 0, 1];
@@ -58,27 +87,82 @@ function makeTypeIdMap(): (f: PlacedFixture) => number {
   };
 }
 
+/**
+ * `<UnitNumber>` ist in der Spezifikation eine ganze Zahl, der Planer laesst
+ * Text zu („F1"). Steht genau eine Zahl im Text, ist sie es; sonst steht 0 da:
+ * das Element ist Pflicht, und 0 schreiben das Beispiel der Spezifikation und
+ * Vectorworks, wo es keine Nummer gibt. Der Text steht vorn im Namen.
+ */
+const unitInteger = (label = ''): number => Number(/^\D*(\d{1,9})\D*$/.exec(label)?.[1] ?? 0);
+
+/** Steht in der Datei eine andere Unit-Nummer als im Plan? Der Export-Dialog zaehlt diese Lampen. */
+export const unitNumberChanges = ({ unitNumber = '' }: PlacedFixture): boolean =>
+  unitNumber.trim() !== '' && String(unitInteger(unitNumber)) !== unitNumber.trim();
+
+/**
+ * Die absolute DMX-Adresse einer Lampe, oder `undefined`: nicht gepatcht.
+ *
+ * Eine halbe Angabe oder eine, die es nicht gibt (Adresse 600, Universe 70000),
+ * ist keine Adresse. Verrechnet laege sie auf der einer anderen Lampe. Ob das
+ * Geraet einen Fussabdruck hat, spielt keine Rolle: am Dimmer ist es die Adresse
+ * des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
+ *
+ * Universe 0 gibt es in Art-Net, in MVR nicht („starting with 1"). Es wird nicht
+ * auf 1 verschoben: dann hiesse dasselbe Universe in der MVR anders als auf dem
+ * Patch-Blatt und in der Pult-Datei. Der Export-Dialog nennt diese Lampen.
+ */
+export const mvrAddress = ({ universe: u, dmxAddress: a }: PlacedFixture): number | undefined =>
+  Number.isInteger(u) && Number.isInteger(a) && u! >= 1 && u! <= SACN_MAX && a! >= 1 && a! <= UNIVERSE_SIZE
+    ? (u! - 1) * UNIVERSE_SIZE + a!
+    : undefined;
+
+/**
+ * Der Kanal, wenn er in `<FixtureIDNumeric>` passt: eine ganze Zahl ab 0. Aus
+ * 1.5 wuerde dort eine 1, und die gehoert schon der Lampe auf Kanal 1. Die
+ * Grenze nach oben haelt dahinter Nummern frei und „1e+21" aus der Datei.
+ */
+export const mvrChannel = ({ channel: c }: PlacedFixture): number | undefined =>
+  Number.isInteger(c) && c! >= 0 && c! < 1e9 ? c : undefined;
+
+/**
+ * Die Fixture-ID jeder Lampe: ihr Kanal, so wie er im Plan steht, auch doppelt.
+ *
+ * Das Feld ist Pflicht und soll eindeutig sein. Lampen ohne (brauchbaren) Kanal
+ * zaehlen deshalb hinter dem hoechsten Kanal weiter. Dort liegt kein Kanal des
+ * Plans, und am Pult rutscht keine davon in eine Auswahl „1 bis 40".
+ */
+export function mvrFixtureIds(fixtures: readonly PlacedFixture[]): number[] {
+  const channels = fixtures.map(mvrChannel);
+  let last = channels.reduce<number>((max, c = 0) => Math.max(max, c), 0);
+  return channels.map((c) => c ?? (last += 1));
+}
+
 function fixtureXml(
   f: PlacedFixture,
-  idx: number,
+  fid: number,
   typeId: number,
   projectId: string,
   spec: string,
 ): string {
   const name = xmlEsc(f.unitNumber ? `${f.unitNumber} ${f.fixture.name}` : f.fixture.name);
-  const fid = f.channel ?? (idx + 1);
-  const fp = footprint(f);
-  const addr = (fp > 0 && f.universe != null && f.dmxAddress != null)
-    ? (f.universe - 1) * 512 + f.dmxAddress
-    : (idx + 1);
+  // Der Modusname muss einem DMXMode der GDTF-Datei entsprechen. Bekannt ist
+  // er nur, wenn der Modus aus einer GDTF-Datei kam.
+  const mode = modeOf(f);
+  const modeName = mode?.origin === 'gdtf' ? mode.name : 'Default';
+  // Ohne Adresse fehlt das ganze Element („0 or 1" in Tabelle 26). Eine 0 oder
+  // ein leeres <Address> lesen manche Programme (pymvr) als Adresse 1.
+  const addr = mvrAddress(f);
+  const purpose = f.purpose?.trim();
   return [
     `      <Fixture name="${name}" uuid="${fixtureUuid(projectId, f.id)}">`,
     `        <Matrix>${aimMatrix(f)}</Matrix>`,
     `        <GDTFSpec>${xmlEsc(spec)}</GDTFSpec>`,
-    `        <GDTFMode>Default</GDTFMode>`,
-    `        <Addresses><Address break="0">${addr}</Address></Addresses>`,
+    `        <GDTFMode>${xmlEsc(modeName)}</GDTFMode>`,
+    ...(purpose ? [`        <Function>${xmlEsc(purpose)}</Function>`] : []),
+    ...(addr != null ? [`        <Addresses><Address break="0">${addr}</Address></Addresses>`] : []),
     `        <FixtureID>${fid}</FixtureID>`,
-    `        <UnitNumber>${xmlEsc(f.unitNumber ?? String(fid))}</UnitNumber>`,
+    `        <FixtureIDNumeric>${fid}</FixtureIDNumeric>`,
+    `        <UnitNumber>${unitInteger(f.unitNumber)}</UnitNumber>`,
     `        <FixtureTypeId>${typeId}</FixtureTypeId>`,
     `        <CustomId>0</CustomId>`,
     `        <CastShadow>true</CastShadow>`,
@@ -125,10 +209,11 @@ export function buildSceneDescription(
   const specs = gdtfSpecNames(fixtures.map((f) => f.fixture));
   const specOf = (f: PlacedFixture): string =>
     specs.byType.get(`${f.fixture.manufacturer}@${f.fixture.name}`) ?? 'Fixture.gdtf';
-  const body = fixtures.map((f, i) => fixtureXml(f, i, typeIdFor(f), projectId, specOf(f))).join('\n');
+  const ids = mvrFixtureIds(fixtures);
+  const body = fixtures.map((f, i) => fixtureXml(f, ids[i], typeIdFor(f), projectId, specOf(f))).join('\n');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<GeneralSceneDescription verMajor="1" verMinor="6" provider="LightPlanner" providerVersion="1.0">',
+    `<GeneralSceneDescription verMajor="1" verMinor="6" provider="LightPlanner" providerVersion="${EXPORT_VERSION}">`,
     '  <Scene>',
     '    <AUXData/>',
     '    <Layers>',
@@ -145,21 +230,6 @@ export function buildSceneDescription(
 }
 
 // ── Minimal ZIP writer (STORE / no compression) ──────────────────────────────
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 interface ZipEntry { name: string; data: Uint8Array }
 
 /**

@@ -30,8 +30,12 @@
 import assert from 'node:assert/strict';
 
 import { autoPatch, footprint, findPatchConflicts, UNIVERSE_SIZE } from '../src/core/patch.ts';
-import { rigCheck } from '../src/core/rigCheck.ts';
+import { rigCheck as rigCheckVon } from '../src/core/rigCheck.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { aufDeutsch } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const rigCheck = aufDeutsch(rigCheckVon, 3);
 
 /** Eine Leuchte mit `ch` DMX-Kanälen, in Lesereihenfolge an Position `i`. */
 const leuchte = (i: number, ch: number): PlacedFixture =>

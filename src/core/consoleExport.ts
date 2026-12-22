@@ -44,9 +44,13 @@ import { FIELDS, type FieldContext, type FieldId } from './reportFields';
 
 export type ConsoleTarget = 'eos-lightwright' | 'csv';
 
+/**
+ * Name und Erklaerung eines Ziels stehen im Dialog (`consoleName`,
+ * `consoleNote`), die Gruende fuers Weglassen auch (`dropNote`): der Nutzer
+ * liest sie in seiner Sprache.
+ */
 export interface ConsoleFormat {
   id: ConsoleTarget;
-  label: string;
   /** Dateiendung OHNE Punkt. */
   extension: string;
   /** Trennzeichen zwischen den Feldern. */
@@ -62,8 +66,6 @@ export interface ConsoleFormat {
    * Blatt. Ein Pult liest englische Spaltennamen, und zwar genau die.
    */
   header: string[];
-  /** Warum genau so — mit Beleg, damit niemand daran „aufräumt". */
-  note: string;
 }
 
 /** CRLF, ausgeschrieben: `\r\n` in einer Zeichenkette übersieht man beim Lesen. */
@@ -71,28 +73,24 @@ const CRLF = '\r\n';
 const TAB = '\t';
 
 export const FORMATS: Readonly<Record<ConsoleTarget, ConsoleFormat>> = {
+  // Tabulator, CRLF und .txt: so und nicht anders nimmt Eos die Datei an.
   'eos-lightwright': {
     id: 'eos-lightwright',
-    label: 'ETC Eos (Lightwright-Import, .txt)',
     extension: 'txt',
     separator: TAB,
     newline: CRLF,
     columns: ['channel', 'type', 'purpose', 'truss', 'unit', 'universe', 'address'],
     header: ['Channel', 'Type', 'Purpose', 'Position', 'Unit Number', 'Universe', 'Address'],
-    note: 'Tabulator-getrennt, Windows-Zeilenenden (CRLF), Endung .txt — so und '
-      + 'nicht anders nimmt Eos die Datei an. Und: Eos übernimmt NUR Zeilen, deren '
-      + 'Device Type in seiner Bibliothek steht. Welche das ist, weiß dieser Rechner nicht.',
   },
+  // Komma und nicht das Semikolon der deutschen Excel-Ausgaben: diese Datei
+  // liest eine Maschine, kein Tabellenblatt.
   csv: {
     id: 'csv',
-    label: 'CSV (kleinster gemeinsamer Nenner)',
     extension: 'csv',
     separator: ',',
     newline: CRLF,
     columns: ['channel', 'type', 'purpose', 'truss', 'unit', 'universe', 'address', 'watt'],
     header: ['Channel', 'Type', 'Purpose', 'Position', 'Unit Number', 'Universe', 'Address', 'Watts'],
-    note: 'Komma-getrennt und CRLF — nicht das Semikolon der deutschen Excel-Ausgaben: '
-      + 'diese Datei liest eine Maschine, kein Tabellenblatt.',
   },
 };
 
@@ -106,12 +104,6 @@ export const TARGETS = Object.keys(FORMATS) as ConsoleTarget[];
  * wenn ein Geraet nicht anzieht.
  */
 export type DropReason = 'no-channel' | 'no-address' | 'no-type';
-
-export const DROP_LABEL: Readonly<Record<DropReason, string>> = {
-  'no-channel': 'ohne Kanalnummer – das Pult spricht Geräte über den Kanal an',
-  'no-address': 'ohne DMX-Adresse – es gibt nichts zu patchen',
-  'no-type': 'ohne Gerätetyp – Eos verwirft solche Zeilen beim Import, ohne es zu sagen',
-};
 
 export interface DroppedRow {
   id: string;
@@ -132,8 +124,6 @@ export interface ExportPreflight {
    * Rechner nicht wissen kann. Bei einem Ziel ohne Typ-Filter ist sie 0.
    */
   unverifiable: number;
-  /** Was der Nutzer VOR dem Speichern lesen soll. */
-  note: string;
 }
 
 /** Ziele, die Zeilen nach dem Geraetetyp verwerfen. */
@@ -165,13 +155,7 @@ export function exportPreflight(
     else written += 1;
   }
   const unverifiable = FILTERT_NACH_TYP.has(target) ? written : 0;
-  return {
-    target,
-    written,
-    dropped,
-    unverifiable,
-    note: FORMATS[target].note,
-  };
+  return { target, written, dropped, unverifiable };
 }
 
 /**
