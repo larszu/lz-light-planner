@@ -46,6 +46,7 @@ import {
   patchReturn as patchReturnVon, returnFindings, returnTable as returnTableVon
 } from '../src/core/consolePatch.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -293,8 +294,9 @@ const leuchte = (
 
   // Und das Modul kennt gar keinen Schreibweg: kein Export heisst "apply",
   // "commit" oder "merge". Am Quelltext geprueft, nicht an der Absicht.
-  const quelle = lies('../src/core/consolePatch.ts');
+  const quelle = quelltext('pultrueckweg');
   const exporte = [...quelle.matchAll(/^export (?:function|const|interface|type) (\w+)/gm)].map((m) => m[1]);
+  assert.ok(exporte.includes('patchReturn'), 'die Exporte des Moduls werden nicht gefunden — die Pruefung misst nichts');
   for (const name of exporte) {
     assert.doesNotMatch(name, /^(apply|commit|merge|write|import)/,
       `"${name}" klingt nach einem Schreibweg -- der Rueckweg ist eine Einbahnstrasse`);
@@ -303,7 +305,7 @@ const leuchte = (
 
 // ─── 6. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /parseConsolePatch\(/, 'Der Dialog liest keinen Patch ein');
   assert.match(dialog, /patchReturn\(fixtures/, 'Der Dialog vergleicht nicht gegen die Leuchten des Plans');
   assert.match(dialog, /type="file"/, 'Es gibt keinen Weg, die Datei auszuwaehlen');

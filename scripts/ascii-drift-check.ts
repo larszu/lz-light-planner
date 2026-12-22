@@ -36,20 +36,8 @@
 //     gemeldet, und das ist die richtige Beweislast: eine neue Ausnahme wird
 //     eingetragen, nicht stillschweigend mitgenommen.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import ts from 'typescript';
-
-const SRC = new URL('../src/', import.meta.url).pathname;
-
-function alleDateien(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) alleDateien(p, out);
-    else if (/\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p)) out.push(p);
-  }
-  return out;
-}
+import { alleQuellen } from './lib/sources.mjs';
 
 const INNEN: Partial<Record<ts.SyntaxKind, [number, number]>> = {
   [ts.SyntaxKind.StringLiteral]: [1, -1],
@@ -112,9 +100,8 @@ const istHex = (wort: string) => /^[0-9a-f]+$/i.test(wort);
 
 const befunde: string[] = [];
 let literale = 0;
-for (const datei of alleDateien(SRC).filter((d) => !/[\\/]avplan[\\/]/.test(d))) {
-  const src = readFileSync(datei, 'utf8');
-  const kurz = relative(SRC, datei);
+for (const { pfad: kurz, text: src } of alleQuellen({ ohne: ['suitekopien'] })) {
+  if (/\.test\.tsx?$/.test(kurz)) continue;
   const kind = kurz.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(kurz, src, ts.ScriptTarget.Latest, true, kind);
   const lauf = (node: ts.Node): void => {

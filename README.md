@@ -204,6 +204,17 @@ translator as their last argument (`src/core/text.ts`) instead of returning
 fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
+**Checks that read source code.** A script under `scripts/` never names a file
+in `src/`. It asks `scripts/lib/sources.mjs` for an area, for example
+`quelltext('listen')`, and that file knows where the area lives. When you move
+or split a file, adjust the area there and leave the old file in place as a
+re-export, because the scripts import modules by that path. A new component
+needs a line there too. `npm run sources:check` fails on a fixed path, on a
+file without an area and on an area without files. It then moves every file in
+a temporary copy, plants violations in the new files and expects each script to
+report them. That takes a few minutes; `npm run sources:check -- stamp-check`
+limits this last part to one script.
+
 **App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and
 signet) and `public/favicon.svg` (pictogram only, for sizes below 48 px) are the
 masters; `npm i --no-save sharp png-to-ico && node scripts/make-icon.mjs`

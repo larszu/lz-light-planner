@@ -26,11 +26,11 @@
 // die erste Haelfte prueft, wuerde eine Ueberkorrektur durchwinken, bei der
 // jeder Import im vorigen Projekt landet.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { ausschnitt, quelltext } from './lib/sources.mjs';
 
-const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-const dialog = readFileSync(new URL('../src/components/ProjectDialog.tsx', import.meta.url), 'utf8');
-const versionStore = readFileSync(new URL('../src/utils/versionStore.ts', import.meta.url), 'utf8');
+const app = quelltext('app');
+const dialog = quelltext('projektdialog');
+const versionStore = quelltext('versionsspeicher');
 
 // ── 1. Der Dialog reicht die gespeicherte Id durch ──────────────────────────
 assert.match(
@@ -71,11 +71,7 @@ assert.equal(
 // projectId" -- obwohl die Id uebergeben wurde. Ein Guard, der Formatierung
 // pinnt statt Bedeutung, meldet frueher oder spaeter das Falsche. Deshalb wird
 // jetzt der Block ausgeschnitten und auf seinen Inhalt geprueft.
-const onRestoreBlock = (() => {
-  const i = app.indexOf('onRestore={');
-  assert.notEqual(i, -1, 'onRestore in App.tsx nicht gefunden — der Check prueft sonst nichts');
-  return app.slice(i, i + 900);
-})();
+const onRestoreBlock = ausschnitt('onRestore={', 'app').rest.slice(0, 900);
 
 assert.match(
   onRestoreBlock,

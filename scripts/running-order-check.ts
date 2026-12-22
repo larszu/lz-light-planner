@@ -46,11 +46,11 @@
 //     noch die Kreis-Prüfung nach.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   cycleReason, missingReason, NO_PLACE, canParent as canParentVon, moveItem,
   runningOrder as runningOrderVon
 } from '../src/core/runningOrder.ts';
+import { ohneKommentare, quellcode, quellen } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -58,18 +58,6 @@ const CYCLE_REASON = cycleReason(tDe);
 const MISSING_REASON = missingReason(tDe);
 const canParent = aufDeutsch(canParentVon, 3);
 const runningOrder = aufDeutsch(runningOrderVon, 1);
-
-const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Ein Waechter, den sein eigener Kommentar zufrieden stellt, prueft nichts.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 interface Eintrag { id: string; name: string; parentId?: string }
 
@@ -239,13 +227,13 @@ const folge = (items: Eintrag[]): string[] =>
 
 // ── 8. Der Weg ist verdrahtet ──────────────────────────────────────────────
 {
-  const app = ohneKommentare('../src/App.tsx');
+  const app = quellcode('app');
   assert.match(app, /moveItem\(prev, id, direction\)/,
     'das Verschieben ist in der App nachgebaut statt aus dem Kern geholt');
   assert.match(app, /if \(!canParent\(prev, id, parentId\)\.ok\) return prev/,
     'das Umhaengen fragt die Kreis-Pruefung nicht');
 
-  const panel = ohneKommentare('../src/components/ScenePanel.tsx');
+  const panel = quellcode('ablaufliste');
   assert.match(panel, /runningOrder\(scenes, t\)/, 'das Panel rechnet die Reihenfolge nicht');
   assert.match(panel, /ablauf\.rows\.map/, 'das Panel rendert wieder die rohe Liste');
   assert.match(panel, /ablauf\.gaps\.map/, 'das Panel verschweigt die Luecken');
@@ -267,14 +255,17 @@ const folge = (items: Eintrag[]): string[] =>
   // Ein Waechter, der an einer richtigen Aenderung rot wird, wird geaendert
   // statt gelesen — aber nicht abgeschwaecht: er misst jetzt die FRAGE (was
   // wird gezeichnet) statt eine Zeichenkette in ihrer Naehe. Gemessen wird
-  // ab dem `return (` der Komponente; alles davor ist Rechnung, alles danach
-  // ist Anzeige.
-  const gezeichnet = panel.slice(panel.indexOf('return ('));
+  // ab dem `return (` der Komponente, je Datei; alles davor ist Rechnung, alles
+  // danach ist Anzeige.
+  const gezeichnet = quellen('ablaufliste')
+    .map((q) => ohneKommentare(q.text))
+    .map((q) => (q.includes('return (') ? q.slice(q.indexOf('return (')) : ''))
+    .join('\n');
   assert.ok(gezeichnet.length > 500, 'der gezeichnete Teil wurde nicht gefunden');
   assert.doesNotMatch(gezeichnet, /scenes\.map\(\(s\)/,
     'im gezeichneten Teil laeuft noch eine Schleife ueber die rohe Szenenliste');
 
-  assert.match(ohneKommentare('../src/types.ts'), /parentId\?: string;/,
+  assert.match(quellcode('datenmodell'), /parentId\?: string;/,
     'die Szene traegt keinen Elter');
 }
 

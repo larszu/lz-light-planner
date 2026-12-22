@@ -49,6 +49,7 @@ import {
 import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
 import type { InventoryItem, InventoryOwnership } from '../src/inventory/types.ts';
+import { quellcode } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -61,18 +62,6 @@ const shopOrderTable = aufDeutsch(shopOrderTableVon, 1);
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 /**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
-
-/**
  * Der Satz, den der Dialog fuer diesen Fall bildet, in beiden Sprachen: Englisch
  * steht als Ausgangstext im Dialog, Deutsch im Woerterbuch. Bis hierher standen
  * diese Saetze fest im Rechenmodul, und die englische Oberflaeche zeigte sie auf
@@ -83,7 +72,7 @@ const ohneKommentare = (rel: string): string =>
  * vertauscht.
  */
 const satz = (funktion: string, fall: string): { de: string; en: string } => {
-  const rumpf = ohneKommentare('../src/components/ScheduleDialog.tsx').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+  const rumpf = quellcode('listen').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
   const zweig = [...rumpf.matchAll(/case '([^']+)': return t\('([^']+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === fall);
   const deutsch = zweig && Object.entries(de).find(([k]) => k === zweig[2])?.[1];
   assert.ok(zweig && deutsch, `${funktion}: ${fall} fehlt im Dialog oder im Woerterbuch`);
@@ -271,7 +260,7 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   // Der Bestand kommt aus dem projektuebergreifenden Lager, nicht aus dem
   // Projekt: derselbe Scheinwerfer steht dort einmal, egal in wie vielen
   // Plaenen er vorkommt.

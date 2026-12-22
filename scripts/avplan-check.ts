@@ -1,12 +1,12 @@
 // Headless-Check fuer das .avplan-Gesamtformat (verlustfrei).
 // Lauf: `npm run avplan:check`  (node --experimental-strip-types).
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   makeAvPlan, parseAvPlan as parseAvPlanVon, AVPLAN_KIND, foreignDomainsField,
   avPlanImportWarning as avPlanImportWarningVon, avPlanContentCount, KNOWN_DOMAIN_SLOTS,
   unknownDomainSlots, pickUnknownDomains
 } from '../src/core/avplan.ts';
+import { alleQuellen } from './lib/sources.mjs';
 import { aufDeutsch } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -234,8 +234,6 @@ console.log('\u2713 ADR-005: unbekannte Domaenen-Slots ueberleben jede Richtung'
 // Deshalb steht das hier: die Zusicherung gilt fuer JEDE Stelle, die ein
 // `ProjectData` baut -- auch fuer die dritte, die es noch nicht gibt.
 {
-  const appSrc = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-
   // WIE DIESER CHECK SEINEN EIGENEN BLINDEN FLECK BEKAM. Die erste Fassung
   // suchte `const data: ProjectData = { ... }` -- die Schreibweise der beiden
   // Stellen, die ich vor Augen hatte. Es gibt aber FUENF Stellen, die ein
@@ -246,12 +244,17 @@ console.log('\u2713 ADR-005: unbekannte Domaenen-Slots ueberleben jede Richtung'
   // Gesucht wird deshalb nicht mehr nach der Schreibweise, sondern nach dem
   // MERKMAL eines vollstaendigen Dokuments: der Serialisierung des Grundrisses.
   // Die steht in jeder der fuenf Stellen und in keiner anderen.
+  //
+  // Und gesucht wird im ganzen Quelltext, nicht in einer Datei: ein Bauplatz
+  // bleibt einer, wenn er aus `App.tsx` auszieht. Der Abstand davor und danach
+  // zaehlt je Datei.
   const MARKER = /floorPlan: floorPlan \? serializeFloorPlan\(floorPlan\) : undefined,/g;
-  const bauplaetze = [...appSrc.matchAll(MARKER)].map((m) => m.index ?? 0);
+  const bauplaetze = alleQuellen({ ohne: ['suitekopien', 'pruefstaende'] }).flatMap(({ pfad, text }) =>
+    [...text.matchAll(MARKER)].map((m) => ({ pfad, text, pos: m.index ?? 0 })));
   assert.equal(
     bauplaetze.length,
     5,
-    `Dokument-Bauplaetze in App.tsx: ${bauplaetze.length}, erwartet 5. Kommt einer dazu, ` +
+    `Dokument-Bauplaetze: ${bauplaetze.length}, erwartet 5. Kommt einer dazu, ` +
       'gehoert er hier eingeordnet -- entweder mit den ADR-005-Feldern oder mit einem ' +
       'Eintrag in AUSGENOMMEN samt Begruendung. Diese Zusicherung ist der eigentliche ' +
       'Schutz: sie zwingt zur Entscheidung, statt eine neue Stelle stillschweigend ' +
@@ -278,13 +281,13 @@ console.log('\u2713 ADR-005: unbekannte Domaenen-Slots ueberleben jede Richtung'
   ];
 
   let gepruefte = 0;
-  for (const [i, pos] of bauplaetze.entries()) {
-    const kontext = appSrc.slice(Math.max(0, pos - 1200), pos);
+  for (const { pfad, text, pos } of bauplaetze) {
+    const kontext = text.slice(Math.max(0, pos - 1200), pos);
     const ausnahme = AUSGENOMMEN.find(([marke]) => kontext.includes(marke));
     if (ausnahme) continue;
     gepruefte += 1;
     // Der Block reicht vom Marker bis zum naechsten `};` oder `} satisfies`.
-    const rest = appSrc.slice(pos, pos + 1200);
+    const rest = text.slice(pos, pos + 1200);
     for (const [feld, muster] of [
       ['avForeign', /foreignDomainsField\(preservedDomainsRef\.current\)/],
       ['venueForeign', /venueForeign:\s*preservedVenueRef\.current/],
@@ -293,7 +296,7 @@ console.log('\u2713 ADR-005: unbekannte Domaenen-Slots ueberleben jede Richtung'
       assert.match(
         rest,
         muster,
-        `Dokument-Bauplatz #${i + 1} in App.tsx (Zeile ~${appSrc.slice(0, pos).split('\n').length}) ` +
+        `Dokument-Bauplatz ${pfad}:${text.slice(0, pos).split('\n').length} ` +
           `schreibt ${feld} nicht (ADR-005). Wenn das Absicht ist, gehoert es mit Begruendung ` +
           'in AUSGENOMMEN -- nicht stillschweigend weggelassen.',
       );

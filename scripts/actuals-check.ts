@@ -18,7 +18,6 @@
 //      der Summe der Nachbetrachtung.
 //   8. Im Modul steht keine Uhr.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   auswertung,
   erfassen,
@@ -29,6 +28,7 @@ import {
   type SceneActual,
 } from '../src/core/actuals.ts';
 import { retime, type OrderTiming } from '../src/core/retime.ts';
+import { ohneKommentare, quellcode, quelltext, samtImporten } from './lib/sources.mjs';
 
 const T = (hhmm: string) => `2026-09-09T${hhmm}:00.000Z`;
 
@@ -112,10 +112,10 @@ const T = (hhmm: string) => `2026-09-09T${hhmm}:00.000Z`;
     'nach einem Ende ohne Beginn darf kein Beginn mehr angeboten werden',
   );
   // Und die Oberflaeche entscheidet das nicht selbst: sie fragt hier.
-  const panel = readFileSync(new URL('../src/components/ScenePanel.tsx', import.meta.url), 'utf8');
+  const panel = quelltext('ablaufliste');
   assert.ok(
     /naechsterGriff\s*\(/.test(panel),
-    'ScenePanel muss `naechsterGriff` fragen statt die Regel nachzubauen',
+    'die Ablaufliste muss `naechsterGriff` fragen statt die Regel nachzubauen',
   );
 }
 
@@ -238,24 +238,23 @@ const T = (hhmm: string) => `2026-09-09T${hhmm}:00.000Z`;
 
 // ─── 8. Im Modul steht keine Uhr ───────────────────────────────────────────
 {
-  const quelle = readFileSync(new URL('../src/core/actuals.ts', import.meta.url), 'utf8');
-  const ohneKommentare = quelle
-    .split('\n')
-    .filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z))
-    .join('\n');
   // `new Date(wert)` ist eine Umrechnung und erlaubt; `new Date()` und
   // `Date.now()` sind das Ablesen einer Uhr und machen dasselbe Modul auf
-  // zwei Rechnern verschieden.
+  // zwei Rechnern verschieden. Gelesen wird auch, was das Modul importiert:
+  // eine Uhr im herausgeloesten Hilfsmodul ist dieselbe Uhr.
+  for (const { pfad, text } of samtImporten('istzeiten')) {
+    const code = ohneKommentare(text);
+    assert.ok(
+      !/\bDate\.now\s*\(/.test(code),
+      `${pfad}: Date.now() im Modul — der Zeitpunkt gehoert hereingegeben`,
+    );
+    assert.ok(
+      !/\bnew\s+Date\s*\(\s*\)/.test(code),
+      `${pfad}: new Date() ohne Argument im Modul — dasselbe`,
+    );
+  }
   assert.ok(
-    !/\bDate\.now\s*\(/.test(ohneKommentare),
-    'Date.now() im Modul — der Zeitpunkt gehoert hereingegeben',
-  );
-  assert.ok(
-    !/\bnew\s+Date\s*\(\s*\)/.test(ohneKommentare),
-    'new Date() ohne Argument im Modul — dasselbe',
-  );
-  assert.ok(
-    /new\s+Date\s*\(\s*ankerMs\s*\)/.test(ohneKommentare),
+    /new\s+Date\s*\(\s*ankerMs\s*\)/.test(quellcode('istzeiten')),
     'die Gegenprobe braucht die erlaubte Umrechnung — sonst prueft die Regel nichts',
   );
 }

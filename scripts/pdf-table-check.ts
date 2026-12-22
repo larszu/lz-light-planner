@@ -39,9 +39,9 @@
 //     auch die PDF an — sonst waere die Funktion gebaut und unerreichbar.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { tableToPdfBlob } from '../src/utils/pdfTable.ts';
 import { buildStamp } from '../src/core/documentStamp.ts';
+import { quelltext } from './lib/sources.mjs';
 
 const text = async (b: Blob): Promise<string> => {
   // Latin-1 lesen: der Zeichenstrom ist kein UTF-8, und `toString('utf8')`
@@ -126,10 +126,12 @@ assert.ok(klein.includes('v3'), 'Der Stand aus dem Stempel fehlt.');
 assert.ok(klein.includes('aaaaaaaa'), 'Der Fingerabdruck aus dem Stempel fehlt.');
 
 /* ── 7: der Weg ist verdrahtet ────────────────────────────────────────────*/
-const dialog = readFileSync(new URL('../src/components/ScheduleDialog.tsx', import.meta.url), 'utf8');
-assert.ok(dialog.includes('tableToPdfBlob'), 'ScheduleDialog ruft den PDF-Satz nicht auf.');
+const dialog = quelltext('listen');
+assert.ok(dialog.includes('tableToPdfBlob'), 'Die Listen rufen den PDF-Satz nicht auf.');
 const pdfKnoepfe = (dialog.match(/exportTablePdf\(/g) ?? []).length;
 const csvKnoepfe = (dialog.match(/exportTable\(/g) ?? []).length;
+// Null gegen null ginge unten auf, auch wenn die Aufrufe laengst anders heissen.
+assert.ok(csvKnoepfe > 0, 'Kein einziger `exportTable(`-Aufruf gefunden — der Vergleich unten misst nichts.');
 assert.ok(
   pdfKnoepfe >= csvKnoepfe,
   `${csvKnoepfe} Listen als CSV, aber nur ${pdfKnoepfe} als PDF — eine Liste hat keinen PDF-Weg.`,

@@ -51,19 +51,16 @@
 // faellt.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { alleQuellen, ausschnitt, quelltext, stilrumpf } from './lib/sources.mjs';
 
-const lies = (rel: string): string =>
-  readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-
-const css = lies('src/App.css');
-const topbar = lies('src/components/TopBar.tsx');
-const modell = lies('src/components/menuModel.ts');
-const menue = lies('src/components/TopMenu.tsx');
-const einstellungen = lies('src/components/SettingsDialog.tsx');
+const css = quelltext('stile');
+const topbar = quelltext('kopfzeile');
+const modell = quelltext('menuemodell');
+const menue = quelltext('menueleiste');
+const einstellungen = quelltext('einstellungen');
 
 // ── 1. Die Masse ─────────────────────────────────────────────────────────
-const topbarBlock = css.slice(css.indexOf('.topbar {'), css.indexOf('.topbar {') + 700);
+const topbarBlock = stilrumpf('.topbar');
 assert.ok(topbarBlock.includes('height: 40px'), '.topbar ist nicht 40 px hoch');
 // `flex: none` gehoert dazu: ohne das schrumpft die Zeile, sobald der Inhalt
 // darunter waechst, und die 40 waeren eine Wunschzahl.
@@ -116,16 +113,16 @@ assert.ok(
   topbar.includes('<CommandPalette groups={menus} />'),
   'Die Kommandopalette liest nicht dieselbe Liste (oder ist gar nicht gemountet)',
 );
-assert.match(menue, /import type \{ MenuGroup \} from '\.\/menuModel'/, 'Die Leiste liest nicht das Modell');
+assert.match(menue, /import type \{ MenuGroup \} from '[^']*\/menuModel'/, 'Die Leiste liest nicht das Modell');
 // Eine zweite, getippte Liste in der Leiste selbst waere der Rueckfall.
 assert.ok(!/t\('menu\./.test(menue), 'Die Menueleiste tippt Eintraege selbst, statt das Modell zu lesen');
 
 // ── 5. Die Einstellungen rechts aussen, als LETZTER Bedienpunkt ──────────
-const rechtsBlock = topbar.slice(topbar.indexOf('topbar-right'), topbar.indexOf('</header>'));
+const rechtsBlock = ausschnitt('topbar-right', 'kopfzeile').rest.split('</header>')[0];
 const knopf = rechtsBlock.indexOf("t('settings.title', 'Settings')");
 assert.ok(knopf > 0, 'Kein Einstellungen-Knopf in der rechten Gruppe');
 // Nach ihm darf in der rechten Gruppe kein weiterer `<button` mehr aufgehen.
-const danach = rechtsBlock.slice(knopf, rechtsBlock.indexOf('</div>', knopf));
+const danach = rechtsBlock.slice(knopf).split('</div>')[0];
 assert.ok(
   !danach.includes('<button'),
   'Nach den Einstellungen steht noch ein Bedienpunkt — sie sind nicht mehr rechts aussen',
@@ -161,16 +158,15 @@ assert.ok(einstellungen.includes('setzeThema('), 'Der Thema-Schalter ruft setzeT
 // eine ausdrueckliche Wahl abgesichert. Ohne das `:not([data-theme='dark'])`
 // bekaeme, wer dunkel GEWAEHLT hat, auf einem hell eingestellten Rechner
 // trotzdem hell: der Schalter saehe dann aus, als taete er nichts.
-const appCss = readFileSync(new URL('../src/App.css', import.meta.url), 'utf8');
-assert.ok(appCss.includes(":root[data-theme='light']"), 'Es gibt keinen hellen Satz Werte');
+assert.ok(css.includes(":root[data-theme='light']"), 'Es gibt keinen hellen Satz Werte');
 assert.ok(
-  appCss.includes(":root:not([data-theme='dark'])"),
+  css.includes(":root:not([data-theme='dark'])"),
   'Die Medienabfrage ist nicht gegen eine ausdrueckliche Wahl abgesichert',
 );
 
 // ── 7. Die tote Zweitleiste ist weg ──────────────────────────────────────
 assert.ok(
-  !existsSync(new URL('../src/components/MenuBar.tsx', import.meta.url)),
+  !alleQuellen().some((q) => q.pfad.endsWith('/MenuBar.tsx')),
   'MenuBar.tsx ist zurueck — eine zweite Menue-Implementierung, die niemand rendert, driftet lautlos',
 );
 
@@ -186,18 +182,18 @@ assert.ok(
 //   - der Name der Spalte steht darin, senkrecht — sonst sagt die Leiste
 //     nicht, WAS dort zugeklappt ist,
 //   - und der Griff sitzt IN der Spalte, nicht in einem Streifen daneben.
-const seitenPanel = lies('src/components/SeitenPanel.tsx');
+const seitenPanel = quelltext('seitenpanel');
 assert.ok(seitenPanel.includes('panel-rail'), 'Es gibt keine eingeklappte Leiste');
 assert.ok(
-  /\.panel-rail\b[^}]*\{[^}]*\}/.test(appCss) || appCss.includes('.panel-rail'),
+  /\.panel-rail\b[^}]*\{[^}]*\}/.test(css) || css.includes('.panel-rail'),
   'Die eingeklappte Leiste hat keine Regel im Stilblatt',
 );
 assert.ok(
-  /gridTemplateColumns[^`]*`56px \$\{[^}]*\? '32px'/.test(lies('src/App.tsx')),
+  /gridTemplateColumns[^`]*`56px \$\{[^}]*\? '32px'/.test(quelltext('app')),
   'Die eingeklappte Spalte ist nicht 32 px breit',
 );
 assert.ok(
-  seitenPanel.includes('writing-mode') || appCss.includes('writing-mode: vertical-rl'),
+  seitenPanel.includes('writing-mode') || css.includes('writing-mode: vertical-rl'),
   'Der Name der Spalte steht eingeklappt nicht senkrecht darin',
 );
 // Der Panel-Kopf. Gemessen wird das Attribut selbst: `includes('panel-head')`
@@ -208,12 +204,8 @@ assert.ok(
   /className="(?:[^"]*\s)?panel-head(?:\s[^"]*)?"/.test(seitenPanel),
   'Die Seitenleiste traegt keinen Panel-Kopf (.panel-head am Kopf-Element)',
 );
-assert.ok(appCss.includes('.panel-head {'), 'Der Panel-Kopf hat keine Regel im Stilblatt');
 // Seit 2026-10-13 OHNE Kopflinie (Design-Vertrag 2026-10, ADR-007 geaendert).
-{
-  const kopf = appCss.slice(appCss.indexOf('.panel-head {'), appCss.indexOf('}', appCss.indexOf('.panel-head {')));
-  assert.ok(!/border-bottom/.test(kopf), 'Die Kopflinie ist zurueck — Panel-Koepfe sind ein normaler Titel');
-}
+assert.ok(!/border-bottom/.test(stilrumpf('.panel-head')), 'Die Kopflinie ist zurueck — Panel-Koepfe sind ein normaler Titel');
 
 // ── 9. Der Umschalter Auto · Hell · Dunkel steht in der rechten Gruppe ───
 {

@@ -43,6 +43,7 @@ import {
   canEditColumn as canEditColumnVon, editableColumns, visibleColumns, foreignColumnReason,
   liveReason, observerReason, unownedReason, type ColumnDef
 } from '../src/core/orderAccess.ts';
+import { ausschnitt } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -145,8 +146,7 @@ const spalten: ColumnDef[] = [
     ['ton'],
   );
   // Gerechnet, nicht danebengeschrieben: die Quelle ruft die Engstelle auf.
-  const src = lies('../src/core/orderAccess.ts');
-  const nachDort = src.slice(src.indexOf('export function editableColumns'));
+  const nachDort = ausschnitt('export function editableColumns', 'ablaufrechte').rest;
   assert.match(nachDort, /canEditColumn\(/, 'editableColumns fuehrt eine zweite Rechnung');
 
   const pkg = JSON.parse(lies('../package.json')) as { scripts?: Record<string, string> };

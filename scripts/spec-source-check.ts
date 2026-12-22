@@ -17,8 +17,8 @@
 // abgelesen". Und hier war der Beleg sogar schon da; er wurde im letzten
 // Schritt weggeworfen. ADR-005 Regel 1 — bewahren.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { isEstimate, isStaleSource } from '../src/types.ts';
+import { quelltext } from './lib/sources.mjs';
 
 // 1) Schaetzung und Ablesung sind unterscheidbar.
 assert.equal(isEstimate({ source: 'geschätzt: aus 750 W und Wirkungsgrad' }), true);
@@ -45,10 +45,10 @@ console.log('✓ Ein Beleg zu einem geaenderten Wert wird als veraltet erkannt')
 // 3) Der Editor traegt den Beleg wirklich in die gespeicherte Fixture.
 //    Ohne diesen Guard waere Punkt 1 und 2 nur Theorie: die Funktionen
 //    koennen richtig sein und trotzdem nie etwas zu pruefen bekommen.
-const editor = readFileSync(new URL('../src/components/FixtureEditor.tsx', import.meta.url), 'utf8');
+const editor = quelltext('leuchteneditor');
 assert.ok(
   /specSource:\s*aiVerification\?\.length/.test(editor),
-  'FixtureEditor speichert den Beleg nicht mehr mit',
+  'Der Leuchten-Editor speichert den Beleg nicht mehr mit',
 );
 assert.ok(
   editor.includes('initial?.specSource'),
@@ -59,8 +59,8 @@ console.log('✓ Der Editor speichert den Beleg mit');
 // 4) Die Eigenschaften-Leiste zeigt ihn an.
 //    Ein Beleg, den niemand sieht, ist so gut wie keiner — das war ja gerade
 //    der Zustand, den dieser Check beendet.
-const panel = readFileSync(new URL('../src/components/PropertyPanel.tsx', import.meta.url), 'utf8');
-assert.ok(panel.includes('srcMark'), 'PropertyPanel zeigt keinen Beleg-Marker');
+const panel = quelltext('eigenschaften');
+assert.ok(panel.includes('srcMark'), 'Die Eigenschaften zeigen keinen Beleg-Marker');
 for (const feld of ['wattage', 'lumens', 'beamAngle', 'fieldAngle', 'cutoffAngle']) {
   assert.ok(
     panel.includes(`'${feld}')`),

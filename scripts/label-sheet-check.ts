@@ -52,6 +52,7 @@ import {
 } from '../src/core/labelSheet.ts';
 import { ALL_FIELDS, NOT_SET, fieldContext as fieldContextVon } from '../src/core/reportFields.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { quellcode, stilrumpf } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -59,30 +60,6 @@ const FIT_BASIS_NOTE = fitBasisNote(tDe);
 const fieldContext = aufDeutsch(fieldContextVon, 4);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
-
-/**
- * Stylesheet OHNE Kommentare.
- *
- * Aus demselben Grund und mit demselben Fund wie `ohneKommentare`: die
- * Begruendung im Kopf des Etiketten-Blocks ZITIERT `@page { margin: 0 }`, und
- * eine Pruefung ueber den ganzen Text war damit gruen, auch nachdem die Regel
- * selbst entfernt war. Ein Waechter, den sein eigener Kommentar zufrieden
- * stellt, prueft nichts.
- */
-const cssOhneKommentare = (rel: string): string =>
-  lies(rel).replace(/\/\*[\s\S]*?\*\//g, '');
 
 const lampe = (id: string, kanal?: number, typ = 'Source Four 26', zweck?: string): PlacedFixture => ({
   id,
@@ -293,7 +270,7 @@ const klein = STOCKS.find((s) => s.id === 'l7651')!;
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   assert.match(dialog, /labelSheet\(etikettenArt, fixtures, feldKontext, bogen, labelStart\)/,
     'der Satz wird nicht gerechnet oder kennt den Feld-Zusammenhang nicht');
   assert.match(dialog, /etiketten\.overflowing > 0/, 'was nicht passt, wird nicht gemeldet');
@@ -311,19 +288,17 @@ const klein = STOCKS.find((s) => s.id === 'l7651')!;
   // Die Druck-Regeln. Ohne sie laege der Dialograhmen ueber dem ersten
   // Etikett und der ganze Satz saesse versetzt — und ein versetzter Bogen ist
   // weggeworfen.
-  const css = cssOhneKommentare('../src/App.css');
-  const druckBlock = /@media print\s*\{([\s\S]*)\}/.exec(css)?.[1];
-  assert.ok(druckBlock, 'keine Druck-Regeln');
+  const druckBlock = stilrumpf('@media print');
   // Geprueft wird INNERHALB des Druck-Blocks. Dass der Klassenname
   // irgendwo im Stylesheet vorkommt, sagt nichts: er steht auch in den
   // Bildschirm-Regeln, und eine Pruefung ueber die ganze Datei bliebe gruen,
   // waehrend im Druck nichts mehr sichtbar ist.
-  assert.match(druckBlock!, /body \* \{[^}]*visibility:\s*hidden/,
+  assert.match(druckBlock, /body \* \{[^}]*visibility:\s*hidden/,
     'im Druck steht der Dialog mit auf dem Bogen');
-  assert.match(druckBlock!, /\.label-print-area[^{]*\{[^}]*visibility:\s*visible/,
+  assert.match(druckBlock, /\.label-print-area[^{]*\{[^}]*visibility:\s*visible/,
     'im Druck ist der Bogen selbst unsichtbar');
-  assert.match(druckBlock!, /@page\s*\{[^}]*margin:\s*0/, 'der Druckertreiber rueckt zusaetzlich ein');
-  assert.match(druckBlock!, /\.label-cell\s*\{\s*border:\s*none/, 'die Schnittmarken werden mitgedruckt');
+  assert.match(druckBlock, /@page\s*\{[^}]*margin:\s*0/, 'der Druckertreiber rueckt zusaetzlich ein');
+  assert.match(druckBlock, /\.label-cell\s*\{\s*border:\s*none/, 'die Schnittmarken werden mitgedruckt');
   // Und der Bereich existiert wirklich in der Ansicht.
   assert.match(dialog, /className="label-print-area"/, 'der Druckbereich ist im Dialog nicht ausgezeichnet');
 

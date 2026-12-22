@@ -44,7 +44,7 @@
 //     niemand aufruft.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import {
   VORSCHAU_SORTEN,
   importVorschau,
@@ -54,23 +54,9 @@ import {
   wendeAn,
   type ImportMode,
 } from '../src/inventory/importPreview.ts';
+import { quellcode, quelltext } from './lib/sources.mjs';
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/** Alle `.ts`-Dateien unter einem i18n-Ordner, aneinandergehaengt. */
-const i18nQuellen = (rel: string): string => {
-  const wurzel = new URL(`${rel}/`, import.meta.url);
-  const sammle = (ordner: URL): string[] => {
-    const raus: string[] = [];
-    for (const eintrag of readdirSync(ordner, { withFileTypes: true })) {
-      const kind = new URL(`${eintrag.name}${eintrag.isDirectory() ? '/' : ''}`, ordner);
-      if (eintrag.isDirectory()) raus.push(...sammle(kind));
-      else if (eintrag.name.endsWith('.ts')) raus.push(readFileSync(kind, 'utf8'));
-    }
-    return raus;
-  };
-  return sammle(wurzel).join('\n');
-};
 
 /** Ein Lager-Artikel, so schlank wie moeglich — id + zwei Felder reichen. */
 interface Satz {
@@ -327,14 +313,10 @@ const satz = (id: string, model: string, rest: Partial<Satz> = {}): Satz => ({ i
 // zufriedenzustellen sein, die den alten Aufruf bloss ERWAEHNT — der Kopf
 // dieser Datei zitiert ihn selbst.
 {
-  const roh = lies('../src/inventory/InventoryDialog.tsx');
-  const dialog = roh
-    .split('\n')
-    .filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z))
-    .join('\n');
+  const dialog = quellcode('lagerdialog');
 
   assert.ok(
-    !/window\.confirm/.test(dialog),
+    !/window\.confirm/.test(quellcode('lagerdialog', 'lager')),
     'der Import fragt weiter per window.confirm — ohne Zahlen und ohne Abbruch',
   );
   assert.match(dialog, /importVorschau\(/, 'der Dialog rechnet keine Vorschau');
@@ -383,15 +365,11 @@ const satz = (id: string, model: string, rest: Partial<Satz> = {}): Satz => ({ i
     'importiert wird nicht der Modus, den die Vorschau gezeigt hat',
   );
 
-  // Die EN-Seite: eine Beschriftung, die nur auf Deutsch existiert, ist im
-  // englischen Betrieb ein Schluessel-Name auf einem Knopf.
+  // Die Uebersetzung: eine Beschriftung ohne Eintrag im Woerterbuch bleibt im
+  // deutschen Betrieb englisch.
   //
-  // GELESEN WIRD DER GANZE ORDNER, nicht `index.ts`. Hier stand der einzelne
-  // Dateipfad, und upstream stimmt er — aber die vendorte Suite-Kopie teilt
-  // dasselbe Woerterbuch auf `src/i18n/en/*.ts` auf. Dieser Guard wird
-  // mitvendoriert; ein mitvendorierter Guard, der in der Kopie an einer
-  // richtigen Struktur scheitert, wird dort geloescht statt gelesen.
-  const en = i18nQuellen('../src/i18n');
+  // Gelesen wird der ganze Bereich: das Woerterbuch darf in Teildateien zerfallen.
+  const woerterbuch = quelltext('woerterbuch');
   for (const key of [
     'inventory.previewTitle',
     'inventory.previewCancel',
@@ -400,7 +378,7 @@ const satz = (id: string, model: string, rest: Partial<Satz> = {}): Satz => ({ i
     'inventory.previewNothing',
     'inventory.previewRemoves',
   ]) {
-    assert.ok(en.includes(`'${key}'`), `EN-Uebersetzung fehlt: ${key}`);
+    assert.ok(woerterbuch.includes(`'${key}'`), `Uebersetzung fehlt: ${key}`);
   }
 
   const pkg = JSON.parse(lies('../package.json')) as { scripts?: Record<string, string> };

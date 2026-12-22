@@ -30,15 +30,13 @@
 //  5. Quelltext: kein Modul rechnet den Fussabdruck noch selbst.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
 
 import { footprint } from '../src/core/patch.ts';
 import { fixtureToEquipment } from '../src/integration/equipment.ts';
 import { fixtureLibrary } from '../src/core/fixtureLibrary.ts';
 import { GERAETETYP_IDS, geraetetypIdVon } from '../src/core/geraetetypIds.ts';
 import type { PlacedFixture } from '../src/types.ts';
-
-const lies = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+import { alleQuellen } from './lib/sources.mjs';
 
 const platziert = (id: string, fixture: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
   ({
@@ -94,35 +92,23 @@ console.log('✓ der Patch-Text kommt aus Universe und Adresse, sonst gar nicht'
 //
 // Gelaufen wird der ORDNER, nicht eine Liste: eine aufgezaehlte Domaene faellt
 // beim ersten neuen Modul auseinander, und zwar unbemerkt.
-const AUSNAHMEN = new Set([
-  'src/core/patch.ts',                 // die eine Stelle
-  'src/components/FixtureEditor.tsx',  // das Eingabefeld selbst
-  'src/components/PropertyPanel.tsx',  // das Spec-Feld; die Anzeige laeuft ueber footprint()
-]);
-
-const dateien: string[] = [];
-const lauf = (rel: string) => {
-  for (const eintrag of readdirSync(new URL(`../${rel}`, import.meta.url), { withFileTypes: true })) {
-    const kind = `${rel}/${eintrag.name}`;
-    if (eintrag.isDirectory()) {
-      if (eintrag.name === 'test' || eintrag.name === '__tests__') continue;
-      lauf(kind);
-    } else if (/\.(ts|tsx)$/.test(eintrag.name)) {
-      dateien.push(kind);
-    }
-  }
-};
-lauf('src');
+const dateien = alleQuellen({
+  ohne: [
+    'pruefstaende',
+    'fussabdruck',     // die eine Stelle
+    'leuchteneditor',  // das Eingabefeld selbst
+    'eigenschaften',   // das Spec-Feld; die Anzeige laeuft ueber footprint()
+  ],
+});
 assert.ok(dateien.length > 50, `zu wenige Dateien durchsucht (${dateien.length}) — der Waechter laeuft ins Leere`);
 
 const schuldige: string[] = [];
-for (const datei of dateien) {
-  if (AUSNAHMEN.has(datei)) continue;
-  lies(datei).split('\n').forEach((zeile, i) => {
+for (const { pfad, text } of dateien) {
+  text.split('\n').forEach((zeile, i) => {
     const t = zeile.trimStart();
     if (t.startsWith('//') || t.startsWith('*')) return;
     if (/dmxChannels[^\n]*(&&|\?\?\s*0)[^\n]*[<>]/.test(zeile) || /dmxChannels\s*[<>]/.test(zeile)) {
-      schuldige.push(`${datei}:${i + 1}  ${zeile.trim()}`);
+      schuldige.push(`${pfad}:${i + 1}  ${zeile.trim()}`);
     }
   });
 }

@@ -1,5 +1,5 @@
 // ───────────────────────────────────────────────────────────────────────────
-// Keine rohe Flaechenfarbe mehr in `App.css` — gemessen, nicht zugesagt
+// Keine rohe Flaechenfarbe mehr in den Stilblaettern — gemessen, nicht zugesagt
 // (B-70). Lauf: `npm run farben:check`.
 //
 // ─── WOGEGEN DIESER LAUF STEHT ────────────────────────────────────────────
@@ -77,9 +77,9 @@
 // die sind Inhalt und drehen sich nicht mit.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { quellen, quelltext, stilrumpf } from './lib/sources.mjs';
 
-const css = readFileSync(new URL('../src/App.css', import.meta.url), 'utf8');
+const stile = quellen('stile');
 
 /**
  * Eine Flaechen- oder Schrift-Deklaration mit rohem Hex, irgendwo in der
@@ -130,18 +130,20 @@ export function selektorVon(zeilen: string[], index: number): string {
   return '';
 }
 
-const zeilen = css.split('\n');
 const funde: string[] = [];
 let inErlaubt = 0;
 
-for (let i = 0; i < zeilen.length; i += 1) {
-  if (!ROH.test(zeilen[i])) continue;
-  const sel = selektorVon(zeilen, i);
-  if (ERLAUBT.some((e) => sel.includes(e))) {
-    inErlaubt += 1;
-    continue;
+for (const { pfad, text } of stile) {
+  const zeilen = text.split('\n');
+  for (let i = 0; i < zeilen.length; i += 1) {
+    if (!ROH.test(zeilen[i])) continue;
+    const sel = selektorVon(zeilen, i);
+    if (ERLAUBT.some((e) => sel.includes(e))) {
+      inErlaubt += 1;
+      continue;
+    }
+    funde.push(`${pfad}:${i + 1}  ${zeilen[i].trim()}   (in \`${sel || '?'}\`)`);
   }
-  funde.push(`App.css:${i + 1}  ${zeilen[i].trim()}   (in \`${sel || '?'}\`)`);
 }
 
 /**
@@ -157,20 +159,21 @@ export function selbstbezuege(quelle: string): string[] {
     const m = /^\s*--([a-z0-9-]+)\s*:\s*(.*)$/i.exec(zeile);
     if (!m) return;
     if (new RegExp(`var\\(\\s*--${m[1]}\\s*[,)]`, 'i').test(m[2])) {
-      treffer.push(`App.css:${i + 1}  ${zeile.trim()}`);
+      treffer.push(`${i + 1}  ${zeile.trim()}`);
     }
   });
   return treffer;
 }
 
-const zyklen = selbstbezuege(css);
+const zyklen = stile.flatMap(({ pfad, text }) => selbstbezuege(text).map((z) => `${pfad}:${z}`));
 
 // ─── Gegenproben ───────────────────────────────────────────────────────────
 
 // 0. Es wurde ueberhaupt gelesen. Ohne diese Zeile waere ein leerer Pfad
 //    still gruen — die schlimmste Sorte gruen, weil sie nach Arbeit aussieht.
-assert.ok(css.length > 40_000, `App.css ist nur ${css.length} Zeichen gross — wurde die Datei gelesen?`);
-assert.ok(zeilen.length > 1_000, `nur ${zeilen.length} Zeilen — der Scan ist kaputt`);
+const css = quelltext('stile');
+assert.ok(css.length > 40_000, `die Stilblaetter sind nur ${css.length} Zeichen gross — wurden sie gelesen?`);
+assert.ok(css.split('\n').length > 1_000, `nur ${css.split('\n').length} Zeilen — der Scan ist kaputt`);
 
 // 1. Das Muster faengt wirklich, wonach es sucht. Ein Muster, das nichts
 //    mehr findet, meldet ebenfalls null Funde.
@@ -232,14 +235,15 @@ assert.ok(inErlaubt >= 6, `nur ${inErlaubt} erlaubte Stellen erkannt — die Aus
 
 // 4. Der Plan-Grund kommt aus den Token (siehe Kopf, DRITTENS).
 {
-  const plan = readFileSync(new URL('../src/components/PlanCanvas.tsx', import.meta.url), 'utf8');
+  // Nur die Zeichenflaeche: Leuchten-Symbole sind Inhalt (siehe Kopf).
+  const plan = quellen('zeichenflaeche');
   for (const alt of ['#1a1a2e', '#15152a', '#1e1e30', '#2a2a3c', '#3a3a50']) {
-    assert.ok(!plan.includes(alt), `PlanCanvas.tsx malt wieder mit dem alten Navy-Grund ${alt}`);
+    for (const { pfad, text } of plan) assert.ok(!text.includes(alt), `${pfad} malt wieder mit dem alten Navy-Grund ${alt}`);
   }
-  assert.ok(plan.includes('canvasFarben()'), 'PlanCanvas.tsx liest seine Grundfarben nicht aus den Token');
-  const hellBlock = css.slice(css.indexOf(":root[data-theme='light'] {"), css.indexOf('}', css.indexOf(":root[data-theme='light'] {")));
-  const sysBlock = css.slice(css.indexOf(":root:not([data-theme='dark']) {"), css.indexOf('}', css.indexOf(":root:not([data-theme='dark']) {")));
-  const namen = [...css.slice(0, css.indexOf(":root[data-theme='light']")).matchAll(/^\s*(--canvas-[a-z-]+):/gm)].map((m) => m[1]);
+  assert.ok(plan.some((q) => q.text.includes('canvasFarben()')), 'Die Zeichenflaeche liest ihre Grundfarben nicht aus den Token');
+  const hellBlock = stilrumpf(":root[data-theme='light']");
+  const sysBlock = stilrumpf(":root:not([data-theme='dark'])", '@media (prefers-color-scheme: light)');
+  const namen = [...stilrumpf(':root').matchAll(/^\s*(--canvas-[a-z-]+):/gm)].map((m) => m[1]);
   assert.ok(namen.length >= 10, `nur ${namen.length} --canvas-Token gefunden — wurde gelesen?`);
   for (const n of namen) {
     assert.ok(hellBlock.includes(`${n}:`), `${n} fehlt im Hell-Block`);
@@ -262,7 +266,7 @@ if (funde.length > 0) {
   for (const f of funde) console.error(`  ${f}`);
   console.error(
     '\nDie Variablen springen mit dem Thema um, ein Hexwert nicht — im Hell-Thema ' +
-      'steht dort eine dunkle Insel auf hellem Grund. Die Rollen stehen oben in App.css.',
+      'steht dort eine dunkle Insel auf hellem Grund. Die Rollen stehen im :root-Block.',
   );
   process.exit(1);
 }

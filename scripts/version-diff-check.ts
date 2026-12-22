@@ -34,6 +34,7 @@ import {
   diffProjects as diffProjectsVon, unnamedDifferences, ALLE_KATEGORIEN, kategorieNamen
 } from '../src/core/diff';
 import type { CategoryDiff, ProjectDiff } from '../src/core/diff';
+import { quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -200,19 +201,13 @@ const base = (o: Partial<ProjectData> = {}): ProjectData => ({
 
 // ── 5. Die Oberflaeche behauptet nicht mehr, als der Vergleich abdeckt ────
 {
-  const { readFileSync } = await import('node:fs');
-  const { dirname, resolve } = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const hier = dirname(fileURLToPath(import.meta.url));
-  const lies = (rel: string) => readFileSync(resolve(hier, '..', rel), 'utf8');
-
-  const version = lies('src/components/VersionDialog.tsx');
+  const version = quelltext('versionsdialog');
   assert.match(version, /diff\.total === 0 && diff\.unnamed\.length === 0/,
     'VersionDialog: „Keine Unterschiede" nur, wenn auch die acht gleich sind');
-  const changes = lies('src/components/ChangesDialog.tsx');
+  const changes = quelltext('aenderungsdialog');
   assert.match(changes, /diff!\.total === 0 && diff!\.unnamed\.length === 0/,
     'ChangesDialog: dieselbe Bedingung');
-  const view = lies('src/components/DiffView.tsx');
+  const view = quelltext('vergleichsansicht');
   assert.match(view, /diff\.unnamed\.length > 0/,
     'DiffView zeigt die nicht aufgeschluesselten Kategorien');
   // Und die Kategorie-Liste steht dort NICHT ein zweites Mal: sie war um acht

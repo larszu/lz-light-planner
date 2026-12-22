@@ -56,6 +56,7 @@ import {
   colorTable as colorTableVon, tableToCsv as tableToCsvVon
 } from '../src/core/documentTables.ts';
 import type { FixtureCategory, PlacedFixture, Truss } from '../src/types.ts';
+import { ohneKommentare, quellcode, quellen } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -67,18 +68,6 @@ const colorTable = aufDeutsch(colorTableVon, 1);
 const tableToCsv = aufDeutsch(tableToCsvVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 const lampe = (
   id: string,
@@ -298,7 +287,7 @@ const traverse = (id: string, y: number, label: string): Truss =>
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   assert.match(dialog, /renderReport\(findReport\(reportId\) \?\? REPORTS\[0\], fixtures, feldKontext\)/,
     'der Dialog rendert kein Blatt');
   assert.match(dialog, /reportGaps\(t\)/, 'die Luecken stehen nirgends');
@@ -311,8 +300,15 @@ const traverse = (id: string, y: number, label: string): Truss =>
   // `renderReport` liefert. Wer hier `bericht143.rows.map` durch eigene
   // Feldzugriffe ersetzt, hat das dreizehnte handgepflegte Dokument angelegt.
   assert.match(dialog, /g\.rows\.map\(\(row, i\) =>/, 'die Zeilen kommen nicht aus dem Bericht');
-  assert.doesNotMatch(dialog, /papersPanel[\s\S]{0,4000}f\.fixture\.name/,
-    'das Papiere-Blatt greift an der Engstelle vorbei auf die Leuchte zu');
+  //
+  // Je Datei gelesen: am zusammengesetzten Text reichten die 4000 Zeichen in
+  // die naechste Datei. Und der Name muss vorkommen, sonst misst das Verbot
+  // nach einer Umbenennung nichts mehr.
+  assert.match(dialog, /papersPanel/, 'das Papiere-Blatt heisst nicht mehr `papersPanel` — das Verbot darunter misst nichts');
+  for (const { pfad, text } of quellen('listen')) {
+    assert.doesNotMatch(ohneKommentare(text), /papersPanel[\s\S]{0,4000}f\.fixture\.name/,
+      `${pfad}: das Papiere-Blatt greift an der Engstelle vorbei auf die Leuchte zu`);
+  }
   // Literale i18n-Schluessel — ein Template waere fuer `i18n:check` unsichtbar.
   assert.doesNotMatch(dialog, /t\(`(dlg\.)?sch\.rep\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   assert.match(dialog, /'(dlg\.)?sch\.rep\.pick'/);

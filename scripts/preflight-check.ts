@@ -46,6 +46,7 @@ import {
   preflightTable as preflightTableVon, semanticIssues as semanticIssuesVon
 } from '../src/core/preflight.ts';
 import type { FixtureCategory, PlacedFixture, Truss } from '../src/types.ts';
+import { quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -238,7 +239,7 @@ const hat = (issues: ReturnType<typeof semanticIssues>, teil: string): boolean =
 
 // ─── 6. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   // Die Argumente hinter `trusses` sind hier ABSICHTLICH offen: seit Bedarf
   // 147 geht das DMX-Protokoll als drittes mit, und dass es das tut, haelt
   // `universe-identity-check.ts` fest. Wer beide Waechter auf dieselbe
