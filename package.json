@@ -39,6 +39,7 @@
     "ios:open": "cap open ios",
     "ios:bilder": "node scripts/ios-bilder.mjs",
     "lint": "eslint .",
+    "meter:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/subject-meter-check.ts",
     "venue:check": "node --experimental-strip-types scripts/venue-exchange-check.ts",
     "diff:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/version-diff-check.ts",
     "avplan:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/avplan-check.ts",

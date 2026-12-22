@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import PersonLookEditor from './PersonLookEditor';
-import type { PlacedFixture, Person, StageElement, Fixture, Truss, Wall, Ceiling, Shape, CameraView, WallWindow, DmxMode, DmxModeOrigin } from '../types';
+import type { PlacedFixture, Person, StageElement, Fixture, Truss, Wall, Ceiling, Shape, CameraView, CameraExposure, WallWindow, DmxMode, DmxModeOrigin } from '../types';
 import { wallMidHandle, curveControlForMid, wallLength } from '../core/geometry';
 import { luxFromFixture, effectiveFieldAngleDeg, explainLux } from '../core/lightCalc';
 import type { FixtureCategory, BeamShape, LensType, MountType, WallPresetId } from '../types';
@@ -10,6 +10,9 @@ import { DEFAULT_TRUSS_CAPACITY, footprint, footprintOrNull, modeOf, modesOf, LE
 import { gelLibrary } from '../core/gelLibrary';
 import { fixtureLibrary } from '../core/fixtureLibrary';
 import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
+import { DEFAULT_EXPOSURE, luxForExposure } from '../core/subjectMeter';
+import type { SunSurfaceInput } from '../core/lightCalc';
+import SubjectMeter from './SubjectMeter';
 import { isEstimate, isStaleSource } from '../types';
 import { useTranslation, translate, format } from '../i18n';
 import { DmxLayoutEditor, GdtfImportButton } from './DmxLayoutEditor';
@@ -47,6 +50,7 @@ interface Props {
   ceilings: Ceiling[];
   shapes: Shape[];
   cameras: CameraView[];
+  sun: SunSurfaceInput | null;
   selectedIds: Set<string>;
   cursorLux: number | null;
   patchConflicts: Set<string>;
@@ -88,6 +92,7 @@ const PropertyPanel: React.FC<Props> = ({
   ceilings,
   shapes,
   cameras,
+  sun,
   selectedIds,
   cursorLux,
   patchConflicts,
@@ -788,6 +793,7 @@ const PropertyPanel: React.FC<Props> = ({
           <PersonLookEditor person={p} onUpdate={(u) => onUpdatePerson(p.id, u)} />
           <div className="prop-derived">{t('prop.poseNote', 'Sitting pairs well with a riser or chair underneath. Takes effect in the 3D photo mode.')}</div>
         </div>
+        <SubjectMeter person={p} fixtures={fixtures} stageElements={stageElements} walls={walls} ceilings={ceilings} cameras={cameras} sun={sun} />
         <button className="auto-btn wide" onClick={() => onAutoThreePointForPerson(p.id)}>
           <Icon name="autolight" size={13} />
           {t('prop.threePoint', 'Generate three-point light')}
@@ -878,6 +884,9 @@ const PropertyPanel: React.FC<Props> = ({
     const c = selCamera;
     const hDist = Math.hypot(c.aimX - c.x, c.aimY - c.y);
     const tilt = (Math.atan2(c.height, Math.max(0.01, hDist)) * 180) / Math.PI;
+    const need = c.exposure && luxForExposure(c.exposure);
+    const setExposure = (u: Partial<CameraExposure>) =>
+      onUpdateCamera(c.id, { exposure: { ...DEFAULT_EXPOSURE, ...c.exposure, ...u } });
     return (
       <div className="property-panel">
         <h3><Icon name="camera" size={14} />{t('prop.camera', 'Camera')}</h3>
@@ -916,6 +925,25 @@ const PropertyPanel: React.FC<Props> = ({
             <input type="text" value={c.label || ''} onChange={(e) => onUpdateCamera(c.id, { label: e.target.value })} />
           </label>
           <div className="prop-derived">{t('prop.fovNote', 'A smaller field of view means more „tele" (tighter framing), a larger one means wide-angle.')}</div>
+        </div>
+        <div className="prop-section">
+          <span className="prop-section-title">{t('meter.exposure', 'Exposure')}</span>
+          {c.exposure ? (
+            <>
+              {numField(t('meter.aperture', 'Aperture (f/)'), c.exposure.aperture, (v) => setExposure({ aperture: v }), 0.1, 0.7, 64)}
+              {numField('ISO', c.exposure.iso, (v) => setExposure({ iso: v }), 100, 25, 409600)}
+              {numField(t('meter.shutter', 'Shutter (1/x s)'), c.exposure.shutter, (v) => setExposure({ shutter: v }), 1, 1, 8000)}
+              {numField(t('meter.nd', 'ND (stops)'), c.exposure.nd, (v) => setExposure({ nd: v }), 1, 0, 20)}
+              <div className="prop-derived">
+                {need === undefined
+                  ? t('meter.invalid', 'Enter an aperture, ISO and shutter above 0.')
+                  : format(t('meter.need', 'Correctly exposed at {n} lx on the subject. Select a person to read the light at the face.'), { n: Math.round(need) })}
+              </div>
+              <button className="refl-btn" onClick={() => onUpdateCamera(c.id, { exposure: undefined })}>{t('meter.clear', 'Remove exposure')}</button>
+            </>
+          ) : (
+            <button className="refl-btn" onClick={() => onUpdateCamera(c.id, { exposure: DEFAULT_EXPOSURE })}>{t('meter.set', 'Enter exposure')}</button>
+          )}
         </div>
         <button className="delete-btn" onClick={() => onDelete(c.id)}>{t('prop.deleteCamera', 'Delete camera')}</button>
       </div>

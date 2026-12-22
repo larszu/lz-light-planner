@@ -2034,6 +2034,7 @@ const App: React.FC = () => {
           ceilings={ceilings}
           shapes={shapes}
           cameras={cameras}
+          sun={resolvedSun}
           selectedIds={selectedIds}
           cursorLux={cursorLux}
           patchConflicts={patchConflicts}
