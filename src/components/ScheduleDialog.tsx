@@ -1559,7 +1559,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <div className="er-text">
           <b>MVR (GDTF/MVR)</b>
           <span>
-            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}
+            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}{' '}
+            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image. If you already imported such a file, the fixtures move to the correct side when you import again.')}
           </span>
           {/* ADR-005, Regel 3 UND Bedarf 139. Hier stand die Ehrlichkeit
               frueher fuer genau EINEN Fall — die Traversen —, weil den einmal

@@ -14,6 +14,9 @@
 // 4, ANSI E1.31-2018); die Offsets stehen in `core/dmxInput.ts`.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
 import {
@@ -302,6 +305,54 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   assert.equal(g.modes[0]!.channels, 10, 'aus der gepackten Datei dasselbe wie aus dem XML');
   await assert.rejects(readGdtf(new Uint8Array(40)), /zip/, 'keine ZIP-Datei: klare Meldung');
   console.log('✓ .gdtf-Datei wird entpackt und gelesen');
+}
+
+// ── 8) Kaputte GDTF-Datei: eine Meldung, kein Haenger ─────────────────────
+//
+// `indexOf` liefert −1, wenn das Ende eines Kommentars fehlt; der Leser sprang
+// damit an den Anfang und las die Datei endlos, die App stand. Eine endlose
+// Schleife laesst sich nur von aussen abbrechen, deshalb ein eigener Prozess
+// mit Zeitgrenze. Er meldet jeden Fall, bevor er ihn anfaengt.
+{
+  const bis = (marke: string): string => XML.slice(0, XML.indexOf(marke));
+  // Fall → [Datei, was laut Meldung offen blieb]
+  const kaputt: Record<string, [string, string]> = {
+    'Kommentar offen': [`${bis('<DMXModes>')}<!-- ${XML.slice(XML.indexOf('<DMXModes>'))}`, 'a comment'],
+    'CDATA offen': [`${bis('<DMXModes>')}<![CDATA[ ${XML.slice(XML.indexOf('<DMXModes>'))}`, 'a CDATA section'],
+    '<? offen': [`${XML}<?xml-stylesheet`, '<?'],
+    '<! offen': [`${XML}<!DOCTYPE`, '<!'],
+    'nur der Anfang eines Kommentars': ['<!--', 'a comment'],
+    'Tag offen': [`${bis('<DMXModes>')}<DMXModes`, 'a tag'],
+    'Ende-Tag offen': [XML.slice(0, -1), 'a tag'],
+    'Anfuehrungszeichen offen': [`${XML}<DMXMode Name="x>`, 'a tag'],
+    'zwischen zwei Tags abgeschnitten': [bis('</DMXModes>'), '<DMXModes>'],
+  };
+  const ZEITGRENZE_MS = 60_000; // reichlich: der Mac kann stark belegt sein
+  const kind = spawnSync(process.execPath, [
+    '--no-warnings', '--experimental-strip-types',
+    '--import', new URL('./register-ts-ext.mjs', import.meta.url).href,
+    '--input-type=module', '--eval', `
+      import { gdtfFromXml } from ${JSON.stringify(new URL('../src/core/gdtf.ts', import.meta.url).href)};
+      for (const [fall, [xml]] of Object.entries(${JSON.stringify(kaputt)})) {
+        console.log('> ' + fall);
+        try { const g = gdtfFromXml(xml); console.log('gelesen: ' + g.modes.length + ' Modi'); }
+        catch (e) { console.log(e.name + ': ' + e.message); }
+      }
+      console.log('fertig');`,
+  ], { encoding: 'utf8', timeout: ZEITGRENZE_MS, killSignal: 'SIGKILL', cwd: fileURLToPath(new URL('..', import.meta.url)) });
+  const zeilen = kind.stdout.trim().split('\n');
+  assert.equal(zeilen.at(-1), 'fertig', `haengt nach ${ZEITGRENZE_MS / 1000} s in „${zeilen.at(-1)}" ${kind.stderr}`);
+  for (const [i, [fall, [, was]]] of Object.entries(kaputt).entries()) {
+    assert.equal(zeilen[2 * i], `> ${fall}`);
+    assert.equal(zeilen[2 * i + 1], `XmlCutOff: XML is cut off: ${was} is never closed`, `${fall}: keine klare Meldung`);
+  }
+  // Was wohlgeformt ist, geht weiter: Kommentar, CDATA, <? und <! mit `>` darin.
+  const heil = XML.replace('<DMXModes>', '<!-- a > b --><![CDATA[ <DMXMode> ]]><?pi x?><DMXModes>');
+  assert.deepEqual(gdtfFromXml(heil, 'spot.gdtf'), gdtfFromXml(XML, 'spot.gdtf'));
+  // Die Oberflaeche sagt es in der Sprache des Nutzers, nicht mit dem Fehlertext.
+  const knopf = readFileSync(new URL('../src/components/DmxLayoutEditor.tsx', import.meta.url), 'utf8');
+  assert.match(knopf, /err instanceof XmlCutOff\s*\? t\('dmx\.gdtfCutOff'/, 'die abgeschnittene Datei hat in der Oberflaeche keine eigene Meldung');
+  console.log(`✓ GDTF abgeschnitten: ${Object.keys(kaputt).length} Faelle enden mit einer Meldung, keiner haengt`);
 }
 
 console.log('dmxlive:check ok');

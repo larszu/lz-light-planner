@@ -815,6 +815,8 @@ export const de: Record<string, string> = {
     'Stückzahlen je Typ mit Leistung & Gewicht – für Bestellung/Disposition.',
   'sch.exp.mvrNote':
     'Lampen mit Positionen & Patch – öffnet in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.',
+  'sch.exp.mvrTurned':
+    'Ältere Exporte zeigten die Bühne spiegelverkehrt. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import auf die richtige Seite.',
   'sch.exp.omit.cables': 'Kabelweg(e)',
   'sch.exp.omit.circuits': 'Kreis(e)',
   'sch.exp.omit.gels': 'Lampe(n) mit Folie',
@@ -1203,6 +1205,7 @@ export const de: Record<string, string> = {
   'dmx.double': 'Kanal {n} ist doppelt belegt.',
   'dmx.fine': 'Fein-Kanal für 16 bit (leer = 8 bit)',
   'dmx.finePh': 'fein',
+  'dmx.gdtfCutOff': 'die Datei ist beschädigt oder unvollständig, ihre Beschreibung bricht mittendrin ab. Lade sie neu herunter.',
   'dmx.gdtfDone': '{n} Modus/Modi aus {f} gelesen.',
   'dmx.gdtfFail': 'GDTF ließ sich nicht lesen',
   'dmx.gdtfImport': 'GDTF importieren…',

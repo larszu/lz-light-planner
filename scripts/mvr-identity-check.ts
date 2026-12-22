@@ -114,6 +114,13 @@ const specsIn = (xml: string): string[] => [...xml.matchAll(/<GDTFSpec>([^<]+)</
   const x2 = buildSceneDescription([lampe('fix-7', 'S4')], [], 'Show', 'p1');
   assert.equal(x1, x2, 'eine neu geladene Leuchte bekam eine andere Identitaet');
 
+  // Festgenagelt: genau diese Werte stehen in den Dateien, die schon beim
+  // Nutzer liegen (Export 1.0). Wer sie aendert, macht aus jedem Nachimport
+  // eine Verdopplung — auch bei einer Korrektur der Lage wie in 1.1.
+  assert.equal(vorher, 'bf184896-529f-84f0-8af4-f38a14cfdea8');
+  assert.equal(layerUuid('p1', 'Show'), '8413b72a-c57e-89dc-ac75-1cf6e4a23604');
+  assert.deepEqual(uuidsIn(x1), ['8413b72a-c57e-89dc-ac75-1cf6e4a23604', vorher]);
+
   // Die Identitaet haengt an der LEUCHTE, nicht an ihrer Stelle in der Liste.
   // Ohne diese Zeile geht eine Fassung durch, die den Index als Kennung
   // nimmt: dann bekommt jede Lampe eine neue UUID, sobald jemand eine andere
