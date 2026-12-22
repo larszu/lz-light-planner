@@ -79,6 +79,8 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 ### 🔆 Lux heatmap
 - A rough lux estimate on the floor based on the fixtures' photometric data
 - Switch on a target value to colour the floor by under / on / over
+- The heat-map, the number under the cursor in 2D and 3D, and a measuring point on the floor share one calculation: lamps, one bounce off walls and ceilings, sun. `lightcalc:check` compares it with cases worked out by hand
+- **Oval beams stay oval everywhere**, on walls and people too. **Barn doors** are named as seen from behind the lamp: the top door cuts the far light, the right door the right-hand side. Turning the housing turns beam and doors clockwise on the plan. Earlier versions cut the opposite side in the heat-map while the 3D view was right, so a plan with barn doors or an oval beam can show different lux values after the update
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
 - **Lux acceptance** (*Tools → Lux acceptance…*): set measuring points in the plan or at a person's face, take the planned value as the target, enter what the meter reads on site. Difference and deviation are held against a tolerance per series; readings are never overwritten, and those taken before the light in the plan changed are marked as an earlier plan. CSV export. On the floor the planned value is the heatmap's; at any other height or direction it counts direct light only and says so

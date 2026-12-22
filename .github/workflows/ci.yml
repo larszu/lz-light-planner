@@ -62,6 +62,11 @@ jobs:
       # Heatmap sein, und keine Messung darf verloren gehen.
       - name: Lux-Abnahme — geplant gegen gemessen
         run: npm run lux:check
+      # Farbkarte, Statuszeile, 3D und Messpunkt zeigen dieselbe Zahl, und die
+      # stimmt mit der Rechnung von Hand. Fluegeltore und ovale Strahlen
+      # wichen davon ab, ohne dass es auffiel.
+      - name: Lichtrechnung — Rechenfaelle von Hand und drei Plaene
+        run: npm run lightcalc:check
       - name: i18n — erreichbare Oberflaeche uebersetzt
         run: npm run i18n:check
       # Quellsprache (E-28): dieses Repo ist ENGLISCH-quellig, und das steht

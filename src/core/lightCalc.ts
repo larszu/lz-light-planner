@@ -5,6 +5,38 @@ import { sampleWall, isCurved, pointInPolygon, polygonBounds, wallSegments, norm
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
+type Vec3 = [number, number, number];
+const dot = (a: Vec3, x: number, y: number, z: number) => a[0] * x + a[1] * y + a[2] * z;
+
+/**
+ * The fixture's own axes in plan space (x, y on the plan, z up), seen from
+ * behind the lamp along the beam: `up` is the upper edge of the housing,
+ * `right` its right-hand side. A lamp aimed straight down has its upper edge
+ * towards −y. `bodyRotation` turns the housing clockwise on the plan, as in the
+ * MVR export and for moving heads.
+ *
+ * The plan's y runs down the page, so (x, y, z) is left-handed: a cross product
+ * taken here points the wrong way. That is why the axes are written out.
+ */
+export function beamFrame(f: Pick<PlacedFixture, 'x' | 'y' | 'aimX' | 'aimY' | 'mountingHeight' | 'bodyRotation'>): {
+  aim: Vec3; right: Vec3; up: Vec3; straightDown: boolean;
+} {
+  const dx = f.aimX - f.x, dy = f.aimY - f.y, h = f.mountingHeight;
+  const flat = Math.hypot(dx, dy);
+  const len = Math.hypot(flat, h) || 1e-6;
+  const aim: Vec3 = [dx / len, dy / len, -h / len];
+  const straightDown = flat <= 0.01;
+  const r0: Vec3 = straightDown ? [1, 0, 0] : [-dy / flat, dx / flat, 0];
+  const u0: Vec3 = straightDown ? [0, -1, 0] : [(dx / flat) * (h / len), (dy / flat) * (h / len), flat / len];
+  const roll = (f.bodyRotation || 0) * DEG2RAD;
+  const c = Math.cos(roll), s = Math.sin(roll);
+  return {
+    aim, straightDown,
+    right: [r0[0] * c - u0[0] * s, r0[1] * c - u0[1] * s, r0[2] * c - u0[2] * s],
+    up: [u0[0] * c + r0[0] * s, u0[1] * c + r0[1] * s, u0[2] * c + r0[2] * s],
+  };
+}
+
 /**
  * Barn-door (Flügeltore) attenuation toward a point, given the *unit* vector
  * (ux,uy,uz) from the fixture to that point and the effective field angle.
@@ -13,7 +45,7 @@ const RAD2DEG = 180 / Math.PI;
  * Each of the four flaps (top/bottom/left/right) closes from 0 (fully open – no
  * cut) to 1 (fully closed – blocks that half of the beam). A flap at closure c
  * cuts everything beyond the half-angle (1−c)·refHalf on its side, measured in
- * the fixture's own frame (aim axis, rolled by bodyRotation).
+ * the fixture's own frame (`beamFrame`).
  *
  * Gel placement decides how crisp that cut is – the one thing that physically
  * changes between putting a gel in the colour frame vs. in front of the doors:
@@ -27,42 +59,19 @@ export function barnDoorAttenuation(
   f: PlacedFixture,
   ux: number, uy: number, uz: number,
   fieldAngleDeg: number,
+  frame = beamFrame(f),
 ): number {
   const bd = f.barnDoors;
   if (!bd) return 1;
   const top = bd.top || 0, bottom = bd.bottom || 0, left = bd.left || 0, right = bd.right || 0;
   if (top <= 0 && bottom <= 0 && left <= 0 && right <= 0) return 1;
 
-  // Aim axis (fixture → aim point on floor), normalised.
-  const h = f.mountingHeight;
-  const aDx = f.aimX - f.x, aDy = f.aimY - f.y;
-  const aimDist = Math.sqrt(aDx * aDx + aDy * aDy + h * h) || 1e-6;
-  const ax = aDx / aimDist, ay = aDy / aimDist, az = -h / aimDist;
-
-  // Orthonormal frame perpendicular to the aim axis.
-  //   right0 = aimAxis × worldZ  → horizontal; up0 = aimAxis × right0.
-  // For a (near-)vertical aim, right0 collapses → fall back to world X.
-  let rx = ay, ry = -ax, rz = 0;
-  let rl = Math.hypot(rx, ry, rz);
-  if (rl < 1e-4) { rx = 1; ry = 0; rz = 0; rl = 1; }
-  rx /= rl; ry /= rl; rz /= rl;
-  let upx = ay * rz - az * ry;
-  let upy = az * rx - ax * rz;
-  let upz = ax * ry - ay * rx;
-  const ul = Math.hypot(upx, upy, upz) || 1e-6;
-  upx /= ul; upy /= ul; upz /= ul;
-
-  // Roll the frame about the aim axis by the body rotation.
-  const br = f.bodyRotation * DEG2RAD;
-  const cb = Math.cos(br), sb = Math.sin(br);
-  const Rx = rx * cb + upx * sb, Ry = ry * cb + upy * sb, Rz = rz * cb + upz * sb;
-  const Ux = -rx * sb + upx * cb, Uy = -ry * sb + upy * cb, Uz = -rz * sb + upz * cb;
-
   // Decompose the point direction into forward / right / up components.
-  const af = ux * ax + uy * ay + uz * az;      // = cos(theta) along the aim axis
+  const { aim, right: R, up: U } = frame;
+  const af = dot(aim, ux, uy, uz);              // = cos(theta) along the aim axis
   if (af <= 1e-3) return 1;                     // ≥90° off-axis: beam is ~0 anyway
-  const ar = ux * Rx + uy * Ry + uz * Rz;
-  const au = ux * Ux + uy * Uy + uz * Uz;
+  const ar = dot(R, ux, uy, uz);
+  const au = dot(U, ux, uy, uz);
   const angR = Math.atan2(ar, af) * RAD2DEG;    // signed °, + toward the 'right' flap
   const angU = Math.atan2(au, af) * RAD2DEG;    // signed °, + toward the 'top' flap
 
@@ -252,149 +261,71 @@ function peakIntensity(
 }
 
 /**
- * Illuminance (lux) from one fixture at a floor point (px, py).
- *
- * Supports:
- *  - Circular beams (Profile, Moving Head, Fresnel with ratio=1)
- *  - Elliptical beams (PAR cans with different lamp types)
- *  - Linear/rectangular beams (Cyc lights, Blinder)
- *
- * The bodyRotation of the fixture rotates the elliptical beam axis.
+ * Off-axis angle (radians) that counts for the falloff toward the unit vector
+ * (ux, uy, uz). For a round beam it is the angle to the aim axis. An oval beam
+ * falls off `ratio` times faster across its narrow side. The wide side runs
+ * along the aim direction on the plan; for a lamp aimed straight down, along x.
  */
+function falloffAngle(frame: ReturnType<typeof beamFrame>, ratio: number, ux: number, uy: number, uz: number): number {
+  const { aim, right, up, straightDown } = frame;
+  const theta = Math.acos(Math.min(1, Math.max(-1, dot(aim, ux, uy, uz))));
+  if (ratio === 1 || theta < 1e-6) return theta;
+  const across = dot(right, ux, uy, uz), along = dot(up, ux, uy, uz);
+  const [wide, narrow] = straightDown ? [across, along] : [along, across];
+  const off = Math.hypot(wide, narrow);
+  return off > 1e-9 ? theta * (Math.hypot(wide, narrow * ratio) / off) : theta;
+}
+
+/**
+ * Luminous intensity (candela) from a fixture toward an arbitrary point: beam
+ * falloff (round or oval), barn doors, gel, zoom and dimmer. Floor, walls,
+ * people and measuring points all start from this one number.
+ *
+ * Everything that does not depend on the point is worked out once, so a grid
+ * asks `beamOf(f)` a single time per fixture.
+ */
+function beamOf(f: PlacedFixture): (px: number, py: number, pz: number) => number {
+  const dimFactor = f.dimming / 100;
+  if (dimFactor <= 0) return () => 0;
+  const eff = getEffectiveBeam(f);
+  const ratio = eff.beamRatioWH;
+  // Anchor the Gaussian on the field angle (10 % isophote) so the heatmap edge
+  // coincides with the visible cone drawn in 2D/3D. Frost widens it.
+  let fieldAngle = eff.fieldAngle;
+  if (f.gelFilterIds && f.gelFilterIds.length > 0) fieldAngle = effectiveBeamAngleWithFrost(eff.fieldAngle, f.gelFilterIds);
+  const gelT = (f.gelFilterIds && f.gelFilterIds.length > 0) ? combinedTransmission(f.gelFilterIds) : 1;
+  const sigma = beamSigma(fieldAngle);
+  const Ipeak = peakIntensity(eff.lumens, eff.refFieldAngle, fieldAngle, ratio, eff.photometric) * dimFactor * gelT;
+  const frame = beamFrame(f);
+
+  return (px, py, pz) => {
+    const dx = px - f.x, dy = py - f.y, dz = pz - f.mountingHeight;
+    const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+    const ux = dx / dist, uy = dy / dist, uz = dz / dist;
+    const theta = falloffAngle(frame, ratio, ux, uy, uz);
+    const I = Ipeak * Math.exp(-(theta * theta) / (2 * sigma * sigma));
+    return f.barnDoors ? I * barnDoorAttenuation(f, ux, uy, uz, fieldAngle, frame) : I;
+  };
+}
+
+/** Illuminance (lux) from one fixture at a floor point (px, py). */
 export function luxFromFixture(
   f: PlacedFixture,
   px: number,
   py: number,
 ): number {
-  const h = f.mountingHeight;
-  if (h <= 0) return 0;
-
-  const dimFactor = f.dimming / 100;
-  if (dimFactor <= 0) return 0;
-
-  const eff = getEffectiveBeam(f);
-  // Anchor the Gaussian on the field angle (10 % isophote) so the heatmap
-  // edge coincides with the visible cone drawn in 2D/3D. Frost widens it.
-  const nominalFieldAngle = eff.fieldAngle;
-  const ratio = eff.beamRatioWH;
-
-  let effectiveFieldAngle = nominalFieldAngle;
-  if (f.gelFilterIds && f.gelFilterIds.length > 0) {
-    effectiveFieldAngle = effectiveBeamAngleWithFrost(nominalFieldAngle, f.gelFilterIds);
-  }
-
-  // Reference field angle at which the photometric measurement was taken.
-  // Already converted into the fieldAngle convention by getEffectiveBeam,
-  // so it matches `effectiveFieldAngle` and zoomCompensation == 1 at the
-  // photometric-measurement zoom (i.e. no zoom override, no frost).
-  const refAngle = eff.refFieldAngle;
-
-  // Gel transmission factor
-  const gelTransmission = (f.gelFilterIds && f.gelFilterIds.length > 0)
-    ? combinedTransmission(f.gelFilterIds)
-    : 1;
-
-  // Vector from fixture projection to floor point
-  const dx = px - f.x;
-  const dy = py - f.y;
-  const r2 = dx * dx + dy * dy;
-  const dist2 = r2 + h * h;
-  const dist = Math.sqrt(dist2);
-
-  // Aim axis unit vector (3D: from fixture at height to aim point on floor)
-  const aDx = f.aimX - f.x;
-  const aDy = f.aimY - f.y;
-  const aimDist = Math.sqrt(aDx * aDx + aDy * aDy + h * h);
-  const axU = aDx / aimDist;
-  const ayU = aDy / aimDist;
-  const azU = -h / aimDist;
-
-  // Point direction unit vector
-  const pxU = dx / dist;
-  const pyU = dy / dist;
-  const pzU = -h / dist;
-
-  const cosTheta = axU * pxU + ayU * pyU + azU * pzU;
-  const theta = Math.acos(Math.min(1, Math.max(-1, cosTheta)));
-
-  // ── Elliptical / anisotropic beams ──
-  // For non-circular beams, decompose the off-axis angle into
-  // a wide (W) and narrow (H) component relative to the body rotation
-  let effectiveTheta = theta;
-
-  if (ratio !== 1 && theta > 1e-6) {
-    // Project point direction into a 2D plane perpendicular to aim axis
-    // to find the azimuthal angle relative to body rotation
-
-    // Tangent frame: use body rotation to define the "wide" direction
-    const bodyRad = f.bodyRotation * DEG2RAD;
-
-    // Aim direction projected onto XY (floor)
-    const aimFloorLen = Math.sqrt(aDx * aDx + aDy * aDy);
-    let aimFloorAngle = 0;
-    if (aimFloorLen > 0.01) {
-      aimFloorAngle = Math.atan2(aDy, aDx);
-    }
-
-    // The "wide" axis is bodyRotation relative to the aim direction on floor
-    const wideAngle = aimFloorAngle + bodyRad;
-
-    // Offset vector from aim point to floor point (on the floor plane)
-    const offX = px - f.aimX;
-    const offY = py - f.aimY;
-
-    // Project onto wide/narrow axes
-    const wideComponent = offX * Math.cos(wideAngle) + offY * Math.sin(wideAngle);
-    const narrowComponent = -offX * Math.sin(wideAngle) + offY * Math.cos(wideAngle);
-
-    // Scale narrow by ratio to make it equivalent to wide dimension
-    const scaledNarrow = narrowComponent * ratio;
-    const effOff = Math.sqrt(wideComponent * wideComponent + scaledNarrow * scaledNarrow);
-    const origOff = Math.sqrt(offX * offX + offY * offY);
-
-    if (origOff > 0.01) {
-      effectiveTheta = theta * (effOff / origOff);
-    }
-  }
-
-  const sigma = beamSigma(effectiveFieldAngle);
-  const Ipeak =
-    peakIntensity(eff.lumens, refAngle, effectiveFieldAngle, ratio, eff.photometric)
-    * dimFactor
-    * gelTransmission;
-  let I = Ipeak * Math.exp(-(effectiveTheta * effectiveTheta) / (2 * sigma * sigma));
-
-  // Flügeltore: clip the beam asymmetrically (crispness depends on gel placement).
-  if (f.barnDoors) I *= barnDoorAttenuation(f, pxU, pyU, pzU, effectiveFieldAngle);
-
-  const cosIncidence = h / dist;
-  return (I * cosIncidence) / dist2;
+  return floorLux(f)(px, py);
 }
 
-/**
- * Luminous intensity (candela) from a fixture toward an arbitrary 3D point.
- * Same beam model as luxFromFixture but without the inverse-square / incidence
- * terms — used to light non-floor surfaces (walls) for the bounce calc.
- */
-function beamIntensityToward(f: PlacedFixture, px: number, py: number, pz: number): number {
-  const dimFactor = f.dimming / 100;
-  if (dimFactor <= 0) return 0;
-  const eff = getEffectiveBeam(f);
-  let fieldAngle = eff.fieldAngle;
-  if (f.gelFilterIds && f.gelFilterIds.length > 0) fieldAngle = effectiveBeamAngleWithFrost(eff.fieldAngle, f.gelFilterIds);
-  const gelT = (f.gelFilterIds && f.gelFilterIds.length > 0) ? combinedTransmission(f.gelFilterIds) : 1;
-
-  const ex = px - f.x, ny = py - f.y, vz = pz - f.mountingHeight;
-  const dist = Math.sqrt(ex * ex + ny * ny + vz * vz) || 1e-6;
-  const aEx = f.aimX - f.x, aNy = f.aimY - f.y, aVz = -f.mountingHeight;
-  const aimDist = Math.sqrt(aEx * aEx + aNy * aNy + aVz * aVz) || 1e-6;
-  const cosT = (ex * aEx + ny * aNy + vz * aVz) / (dist * aimDist);
-  const theta = Math.acos(Math.min(1, Math.max(-1, cosT)));
-  const sigma = beamSigma(fieldAngle);
-  const Ipeak = peakIntensity(eff.lumens, eff.refFieldAngle, fieldAngle, eff.beamRatioWH, eff.photometric) * dimFactor * gelT;
-  let I = Ipeak * Math.exp(-(theta * theta) / (2 * sigma * sigma));
-  if (f.barnDoors) I *= barnDoorAttenuation(f, ex / dist, ny / dist, vz / dist, fieldAngle);
-  return I;
+function floorLux(f: PlacedFixture): (px: number, py: number) => number {
+  const h = f.mountingHeight;
+  if (h <= 0) return () => 0;
+  const beam = beamOf(f);
+  return (px, py) => {
+    const dx = px - f.x, dy = py - f.y;
+    const dist2 = dx * dx + dy * dy + h * h;
+    return (beam(px, py, 0) * (h / Math.sqrt(dist2))) / dist2;
+  };
 }
 
 /**
@@ -421,7 +352,7 @@ export function surfaceLux(
   let E = 0;
   for (const f of fixtures) {
     if (f.hidden) continue;
-    const I = beamIntensityToward(f, x, y, z);
+    const I = beamOf(f)(x, y, z);
     if (I <= 0) continue;
     const rx = x - f.x, ry = y - f.y, rz = z - f.mountingHeight; // fixture → point
     const d2 = rx * rx + ry * ry + rz * rz; const d = Math.sqrt(d2) || 1e-6;
@@ -438,10 +369,11 @@ export function surfaceLux(
 export interface WallSample { x: number; y: number; z: number; nx: number; ny: number; nz: number; m: number; dA: number; twoSided: boolean }
 
 // Incident illuminance on a patch at (sx,sy,sz) with unit normal (nx,ny,nz).
-function incidentLux(fixtures: PlacedFixture[], sx: number, sy: number, sz: number, nx: number, ny: number, nz: number, twoSided: boolean): number {
+type LitFixture = { f: PlacedFixture; beam: ReturnType<typeof beamOf> };
+function incidentLux(lit: LitFixture[], sx: number, sy: number, sz: number, nx: number, ny: number, nz: number, twoSided: boolean): number {
   let E = 0;
-  for (const f of fixtures) {
-    const I = beamIntensityToward(f, sx, sy, sz);
+  for (const { f, beam } of lit) {
+    const I = beam(sx, sy, sz);
     if (I <= 0) continue;
     const rx = sx - f.x, ry = sy - f.y, rz = sz - f.mountingHeight; // fixture → patch
     const d2 = rx * rx + ry * ry + rz * rz; const d = Math.sqrt(d2) || 1e-6;
@@ -459,6 +391,8 @@ function incidentLux(fixtures: PlacedFixture[], sx: number, sy: number, sz: numb
  */
 export function precomputeSurfaceSamples(walls: Wall[], ceilings: Ceiling[], fixtures: PlacedFixture[]): WallSample[] {
   const out: WallSample[] = [];
+  // A muted lamp bounces nothing either.
+  const lit = fixtures.filter((f) => !f.hidden).map((f) => ({ f, beam: beamOf(f) }));
 
   for (const w of walls) {
     if (w.reflectance <= 0 || w.height <= 0) continue;
@@ -471,7 +405,7 @@ export function precomputeSurfaceSamples(walls: Wall[], ceilings: Ceiling[], fix
       const sx = (ax + bx) / 2, sy = (ay + by) / 2;
       const nx = -(by - ay) / segLen, ny = (bx - ax) / segLen;
       const dA = segLen * w.height;
-      const E = incidentLux(fixtures, sx, sy, zc, nx, ny, 0, true);
+      const E = incidentLux(lit, sx, sy, zc, nx, ny, 0, true);
       out.push({ x: sx, y: sy, z: zc, nx, ny, nz: 0, m: w.reflectance * E, dA, twoSided: true });
     }
   }
@@ -485,7 +419,7 @@ export function precomputeSurfaceSamples(walls: Wall[], ceilings: Ceiling[], fix
     for (let yy = b.minY + step / 2; yy < b.maxY; yy += step) {
       for (let xx = b.minX + step / 2; xx < b.maxX; xx += step) {
         if (!pointInPolygon(xx, yy, c.points)) continue;
-        const E = incidentLux(fixtures, xx, yy, c.height, 0, 0, -1, false);
+        const E = incidentLux(lit, xx, yy, c.height, 0, 0, -1, false);
         if (E <= 0) continue;
         out.push({ x: xx, y: yy, z: c.height, nx: 0, ny: 0, nz: -1, m: c.reflectance * E, dA: cellA, twoSided: false });
       }
@@ -577,24 +511,6 @@ export function explainLux(f: PlacedFixture, px: number, py: number): LuxBreakdo
   };
 }
 
-/**
- * Total illuminance at a point from all fixtures (+ optional wall bounce).
- */
-export function totalLux(
-  fixtures: PlacedFixture[],
-  px: number,
-  py: number,
-  wallSamples: WallSample[] = [],
-): number {
-  let sum = 0;
-  for (const f of fixtures) {
-    if (f.hidden) continue; // muted lamp – contributes no light
-    sum += luxFromFixture(f, px, py);
-  }
-  if (wallSamples.length) sum += wallBounceAt(wallSamples, px, py);
-  return sum;
-}
-
 // ── Sun / daylight on the floor ──────────────────────────────────────────
 // The sun is a parallel source. A floor point is lit unless a solid wall stands
 // between it and the sun; a window opening lets the light through (attenuated by
@@ -669,6 +585,29 @@ function sunTransmission(px: number, py: number, pz: number, sun: SunInput, wall
 }
 
 /**
+ * Everything that reaches a floor point: lamps, one bounce off walls and
+ * ceilings, sun and open sky. Heat-map, cursor readout and measuring points
+ * share it, so they cannot show different numbers for the same spot.
+ */
+export function floorLight(
+  fixtures: PlacedFixture[], walls: Wall[] = [], ceilings: Ceiling[] = [], sun: SunInput | null = null,
+): (px: number, py: number) => number {
+  // Muted lamps contribute no light – drop them up front (also from the bounce).
+  const lamps = fixtures.filter((f) => !f.hidden).map(floorLux);
+  const wallSamples = (walls.length || ceilings.length) ? precomputeSurfaceSamples(walls, ceilings, fixtures) : [];
+  const shining = sun && sun.altitude > 0 && sun.lux > 0 ? sun : null;
+  // Skylight only counts in the open: with walls or ceilings, how much sky a
+  // floor point sees depends on the room's view factor, which is not modelled —
+  // adding the full sky there would wash out every indoor plot.
+  const openSky = shining && !walls.length && !ceilings.length ? (shining.skyLux ?? 0) : 0;
+  return (px, py) => {
+    let lux = wallBounceAt(wallSamples, px, py);
+    for (const lamp of lamps) lux += lamp(px, py);
+    return shining ? lux + sunLuxAt(px, py, shining, walls) + openSky : lux;
+  };
+}
+
+/**
  * Compute a 2D lux grid for the given area.
  */
 export function computeHeatMap(
@@ -688,23 +627,12 @@ export function computeHeatMap(
   const stepY = heightM / resY;
   let maxLux = 0;
 
-  // Muted lamps contribute no light – drop them up front (also from the bounce).
-  const lit = fixtures.filter((f) => !f.hidden);
-
-  // Pre-compute the reflecting surface patches once for the whole grid.
-  const wallSamples = (walls.length || ceilings.length) ? precomputeSurfaceSamples(walls, ceilings, lit) : [];
-  const sunActive = sun && sun.altitude > 0 && sun.lux > 0;
-  // Skylight only counts in the open: with walls or ceilings, how much sky a
-  // floor point sees depends on the room's view factor, which is not modelled —
-  // adding the full sky there would wash out every indoor plot.
-  const openSky = sun && !walls.length && !ceilings.length ? (sun.skyLux ?? 0) : 0;
-
+  const luxAt = floorLight(fixtures, walls, ceilings, sun);
   for (let yi = 0; yi < resY; yi++) {
     const py = originY + (yi + 0.5) * stepY;
     for (let xi = 0; xi < resX; xi++) {
       const px = originX + (xi + 0.5) * stepX;
-      let lux = totalLux(lit, px, py, wallSamples);
-      if (sunActive) lux += sunLuxAt(px, py, sun!, walls) + openSky;
+      const lux = luxAt(px, py);
       data[yi * resX + xi] = lux;
       if (lux > maxLux) maxLux = lux;
     }

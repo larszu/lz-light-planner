@@ -1,0 +1,258 @@
+{
+ "schemaVersion": 1,
+ "meta": {
+  "name": "Talk",
+  "author": "",
+  "version": "1.0",
+  "createdAt": "2026-01-01T08:00:00.000Z",
+  "updatedAt": "2026-01-01T08:00:00.000Z"
+ },
+ "fixtures": [
+  {
+   "id": "t1",
+   "fixture": {
+    "id": "etc-s4-26",
+    "name": "Source Four 26°",
+    "manufacturer": "ETC",
+    "category": "profile",
+    "manufacturerUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/Source-Four/",
+    "datasheetUrl": "https://www.etcconnect.com/WorkArea/DownloadAsset.aspx?id=10737460435",
+    "wattage": 750,
+    "lumens": 17800,
+    "beamAngle": 26,
+    "fieldAngle": 38,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "interchangeable",
+    "colorTemp": 3200,
+    "cri": 100,
+    "weight": 7.5,
+    "mountType": "clamp",
+    "photometric": {
+     "lux": 26000,
+     "distance": 1,
+     "beamAngle": 26,
+     "colorTemp": 3200
+    }
+   },
+   "x": 3,
+   "y": 1,
+   "mountingHeight": 5,
+   "aimX": 5,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 100,
+   "channel": 1,
+   "purpose": "Key"
+  },
+  {
+   "id": "t2",
+   "fixture": {
+    "id": "etc-s4-26",
+    "name": "Source Four 26°",
+    "manufacturer": "ETC",
+    "category": "profile",
+    "manufacturerUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/Source-Four/",
+    "datasheetUrl": "https://www.etcconnect.com/WorkArea/DownloadAsset.aspx?id=10737460435",
+    "wattage": 750,
+    "lumens": 17800,
+    "beamAngle": 26,
+    "fieldAngle": 38,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "interchangeable",
+    "colorTemp": 3200,
+    "cri": 100,
+    "weight": 7.5,
+    "mountType": "clamp",
+    "photometric": {
+     "lux": 26000,
+     "distance": 1,
+     "beamAngle": 26,
+     "colorTemp": 3200
+    }
+   },
+   "x": 9,
+   "y": 1,
+   "mountingHeight": 5,
+   "aimX": 7,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 70,
+   "channel": 2,
+   "gelFilterIds": [
+    "lee-201"
+   ]
+  },
+  {
+   "id": "t3",
+   "fixture": {
+    "id": "par64-cp61-mfl",
+    "name": "PAR64 CP61 (MFL)",
+    "manufacturer": "Generic",
+    "category": "par",
+    "wattage": 1000,
+    "lumens": 33000,
+    "beamAngle": 21,
+    "fieldAngle": 28,
+    "beamShape": "elliptical",
+    "beamRatioWH": 2,
+    "lensType": "reflector",
+    "colorTemp": 3200,
+    "weight": 3.5,
+    "mountType": "clamp"
+   },
+   "x": 11,
+   "y": 7,
+   "mountingHeight": 4,
+   "aimX": 8,
+   "aimY": 6,
+   "bodyRotation": 30,
+   "dimming": 60,
+   "channel": 3
+  },
+  {
+   "id": "t4",
+   "fixture": {
+    "id": "fresnel-1kw",
+    "name": "1 kW Fresnel",
+    "manufacturer": "Generic",
+    "category": "fresnel",
+    "wattage": 1000,
+    "lumens": 20000,
+    "beamAngle": 15,
+    "fieldAngle": 55,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "fresnel",
+    "zoomRange": [
+     15,
+     55
+    ],
+    "colorTemp": 3200,
+    "weight": 5.5,
+    "mountType": "clamp"
+   },
+   "x": 1,
+   "y": 7,
+   "mountingHeight": 4,
+   "aimX": 4,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 100,
+   "channel": 4,
+   "barnDoors": {
+    "top": 0.6,
+    "bottom": 0,
+    "left": 0.3,
+    "right": 0
+   }
+  }
+ ],
+ "persons": [
+  {
+   "id": "p1",
+   "x": 5,
+   "y": 6,
+   "height": 1.8,
+   "label": "Host",
+   "pose": "standing",
+   "facing": 270
+  },
+  {
+   "id": "p2",
+   "x": 7,
+   "y": 6,
+   "height": 1.7,
+   "label": "Guest",
+   "pose": "sitting",
+   "facing": 270
+  }
+ ],
+ "stageElements": [
+  {
+   "id": "s1",
+   "type": "custom",
+   "x": 3,
+   "y": 5,
+   "width": 6,
+   "depth": 2,
+   "height": 0.4,
+   "rotation": 0,
+   "label": "Stage"
+  }
+ ],
+ "shapes": [],
+ "trusses": [
+  {
+   "id": "tr1",
+   "x1": 2,
+   "y1": 1,
+   "x2": 10,
+   "y2": 1,
+   "height": 5,
+   "label": "FOH"
+  }
+ ],
+ "walls": [
+  {
+   "id": "w1",
+   "x1": 1,
+   "y1": 8.5,
+   "x2": 11,
+   "y2": 8.5,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": ""
+  }
+ ],
+ "ceilings": [],
+ "cameras": [
+  {
+   "id": "c1",
+   "x": 6,
+   "y": 0.5,
+   "height": 1.6,
+   "aimX": 6,
+   "aimY": 6,
+   "fov": 40,
+   "label": "Cam 1"
+  }
+ ],
+ "layers": {
+  "fixtures": {
+   "visible": true,
+   "locked": false
+  },
+  "persons": {
+   "visible": true,
+   "locked": false
+  },
+  "trusses": {
+   "visible": true,
+   "locked": false
+  },
+  "stage": {
+   "visible": true,
+   "locked": false
+  },
+  "shapes": {
+   "visible": true,
+   "locked": false
+  },
+  "ceilings": {
+   "visible": true,
+   "locked": false
+  },
+  "walls": {
+   "visible": true,
+   "locked": false
+  },
+  "floorPlan": {
+   "visible": true,
+   "locked": false
+  }
+ },
+ "customFixtures": []
+}

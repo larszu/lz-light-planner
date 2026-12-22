@@ -222,6 +222,8 @@ const PROBEN: Probe[] = [
   ['kopfzeile-check.ts', 'app', "'32px'", "'20px'", 'nicht 32 px breit'],
   ['label-sheet-check.ts', 'listen', 'className="label-print-area"', '', 'der Druckbereich ist im Dialog nicht'],
   ['label-sheet-check.ts', 'stile', 'visibility: hidden', 'opacity: 1', 'im Druck steht der Dialog mit auf dem Bogen'],
+  ['lightcalc-check.ts', 'zeichenflaeche', 'onCursorLux(luxAt(wx, wy))', 'onCursorLux(0)', 'onCursorLux'],
+  ['lightcalc-check.ts', 'szene3d', 'frame = beamFrame(f)', 'frame = (beamFrame as any)(f, 1)', 'eigenes Bezugssystem'],
   ['lux-acceptance-check.ts', 'app', 'onAddLuxPoint={handleAddLuxPoint}', '', 'onAddLuxPoint'],
   ['lux-acceptance-check.ts', 'menuemodell', "'menu.lux'", "'menu.probe'", 'menu\\.lux'],
   ['mvr-identity-check.ts', 'listen', 'gdtfSpecNames(', 'nichts(', 'die Kollisionen werden nicht ermittelt'],

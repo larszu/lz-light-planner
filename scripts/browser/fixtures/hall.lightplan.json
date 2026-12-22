@@ -1,0 +1,450 @@
+{
+ "schemaVersion": 1,
+ "meta": {
+  "name": "Hall",
+  "author": "",
+  "version": "1.0",
+  "createdAt": "2026-01-01T08:00:00.000Z",
+  "updatedAt": "2026-01-01T08:00:00.000Z"
+ },
+ "fixtures": [
+  {
+   "id": "h1",
+   "fixture": {
+    "id": "martin-mac-aura-xb",
+    "name": "MAC Aura XB",
+    "manufacturer": "Martin / Harman",
+    "category": "moving-wash",
+    "manufacturerUrl": "https://www.martin.com/en-US/products/mac-aura-xb",
+    "datasheetUrl": "https://www.martin.com/en/products/mac-aura-xb",
+    "wattage": 270,
+    "lumens": 6000,
+    "beamAngle": 11,
+    "fieldAngle": 58,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "zoom",
+    "zoomRange": [
+     11,
+     58
+    ],
+    "colorTemp": 0,
+    "weight": 6.6,
+    "mountType": "yoke",
+    "dmxChannels": 23
+   },
+   "x": 3,
+   "y": 3,
+   "mountingHeight": 4.5,
+   "aimX": 4,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 100,
+   "currentBeamAngle": 16.5,
+   "mixRgb": [
+    1,
+    0.4,
+    0.2
+   ]
+  },
+  {
+   "id": "h2",
+   "fixture": {
+    "id": "martin-mac-aura-xb",
+    "name": "MAC Aura XB",
+    "manufacturer": "Martin / Harman",
+    "category": "moving-wash",
+    "manufacturerUrl": "https://www.martin.com/en-US/products/mac-aura-xb",
+    "datasheetUrl": "https://www.martin.com/en/products/mac-aura-xb",
+    "wattage": 270,
+    "lumens": 6000,
+    "beamAngle": 11,
+    "fieldAngle": 58,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "zoom",
+    "zoomRange": [
+     11,
+     58
+    ],
+    "colorTemp": 0,
+    "weight": 6.6,
+    "mountType": "yoke",
+    "dmxChannels": 23
+   },
+   "x": 9,
+   "y": 3,
+   "mountingHeight": 4.5,
+   "aimX": 8,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 80,
+   "currentBeamAngle": 58
+  },
+  {
+   "id": "h3",
+   "fixture": {
+    "id": "aputure-ls-600x-pro",
+    "name": "LS 600x Pro",
+    "manufacturer": "Aputure",
+    "category": "led-panel",
+    "manufacturerUrl": "https://aputure.com/en-US/products/ls-600x-pro",
+    "datasheetUrl": "https://www.aputure.com/products/ls-600x-pro",
+    "wattage": 600,
+    "lumens": 36000,
+    "beamAngle": 55,
+    "fieldAngle": 80,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "reflector",
+    "colorTemp": 0,
+    "colorTempRange": [
+     2700,
+     6500
+    ],
+    "cri": 96,
+    "tlci": 98,
+    "weight": 5.16,
+    "mountType": "bowens",
+    "photometric": {
+     "lux": 16060,
+     "distance": 1,
+     "beamAngle": 55,
+     "colorTemp": 5600
+    },
+    "powerConnector": "Neutrik TRUE1",
+    "dmxChannels": 8,
+    "compatibleAttachments": [
+     {
+      "id": "aputure-f10-fresnel",
+      "name": "Aputure F10 Fresnel",
+      "type": "fresnel",
+      "mountType": "bowens",
+      "beamAngleOverride": 15,
+      "fieldAngleOverride": 45,
+      "zoomRangeOverride": [
+       15,
+       45
+      ],
+      "lensTypeOverride": "fresnel",
+      "photometricOverride": {
+       "lux": 137000,
+       "distance": 1,
+       "beamAngle": 15,
+       "colorTemp": 5600
+      },
+      "weightAdditional": 3.85
+     },
+     {
+      "id": "aputure-hyper-reflector",
+      "name": "Aputure Hyper-Reflektor",
+      "type": "reflector",
+      "mountType": "bowens",
+      "beamAngleOverride": 55,
+      "fieldAngleOverride": 80,
+      "photometricOverride": {
+       "lux": 16060,
+       "distance": 1,
+       "beamAngle": 55,
+       "colorTemp": 5600
+      },
+      "weightAdditional": 0.5
+     },
+     {
+      "id": "aputure-light-dome-iii",
+      "name": "Aputure Light Dome III",
+      "type": "softbox",
+      "mountType": "bowens",
+      "beamAngleOverride": 120,
+      "fieldAngleOverride": 160,
+      "beamShapeOverride": "circular",
+      "weightAdditional": 2.4
+     },
+     {
+      "id": "aputure-lantern-90",
+      "name": "Aputure Lantern 90",
+      "type": "lantern",
+      "mountType": "bowens",
+      "beamAngleOverride": 270,
+      "fieldAngleOverride": 330,
+      "beamShapeOverride": "circular",
+      "weightAdditional": 0.7
+     },
+     {
+      "id": "aputure-spotlight-mount",
+      "name": "Aputure Spotlight Mount",
+      "type": "spotlight",
+      "mountType": "bowens",
+      "beamAngleOverride": 19,
+      "fieldAngleOverride": 30,
+      "lensTypeOverride": "interchangeable",
+      "beamShapeOverride": "circular",
+      "weightAdditional": 4.2
+     },
+     {
+      "id": "generic-barndoors-bowens",
+      "name": "Torblende (Bowens)",
+      "type": "barndoors",
+      "mountType": "bowens",
+      "weightAdditional": 0.8
+     },
+     {
+      "id": "generic-snoot-bowens",
+      "name": "Snoot (Bowens)",
+      "type": "snoot",
+      "mountType": "bowens",
+      "beamAngleOverride": 10,
+      "fieldAngleOverride": 18,
+      "weightAdditional": 0.4
+     }
+    ]
+   },
+   "x": 6,
+   "y": 1,
+   "mountingHeight": 3,
+   "aimX": 6,
+   "aimY": 5,
+   "bodyRotation": 0,
+   "dimming": 50,
+   "activeAttachmentId": "aputure-hyper-reflector"
+  },
+  {
+   "id": "h4",
+   "fixture": {
+    "id": "fresnel-2kw",
+    "name": "2 kW Fresnel",
+    "manufacturer": "Generic",
+    "category": "fresnel",
+    "wattage": 2000,
+    "lumens": 44000,
+    "beamAngle": 12,
+    "fieldAngle": 60,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "fresnel",
+    "zoomRange": [
+     12,
+     60
+    ],
+    "colorTemp": 3200,
+    "weight": 10.2,
+    "mountType": "clamp"
+   },
+   "x": 2,
+   "y": 8,
+   "mountingHeight": 4,
+   "aimX": 5,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 100,
+   "barnDoors": {
+    "top": 0,
+    "bottom": 0.5,
+    "left": 0,
+    "right": 0.5
+   },
+   "gelPlacement": "front",
+   "gelFilterIds": [
+    "lee-129"
+   ]
+  },
+  {
+   "id": "h5",
+   "fixture": {
+    "id": "etc-s4-19",
+    "name": "Source Four 19°",
+    "manufacturer": "ETC",
+    "category": "profile",
+    "manufacturerUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/Source-Four/",
+    "datasheetUrl": "https://www.etcconnect.com/WorkArea/DownloadAsset.aspx?id=10737460415",
+    "wattage": 750,
+    "lumens": 17800,
+    "beamAngle": 19,
+    "fieldAngle": 30,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "interchangeable",
+    "colorTemp": 3200,
+    "cri": 100,
+    "weight": 7.7,
+    "mountType": "clamp",
+    "photometric": {
+     "lux": 49300,
+     "distance": 1,
+     "beamAngle": 19,
+     "colorTemp": 3200
+    },
+    "powerConnector": "Stage Pin / Schuko",
+    "dmxChannels": 0
+   },
+   "x": 10,
+   "y": 8,
+   "mountingHeight": 4,
+   "aimX": 7,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 100,
+   "hidden": true
+  }
+ ],
+ "persons": [
+  {
+   "id": "p1",
+   "x": 6,
+   "y": 6,
+   "height": 1.75,
+   "label": "Speaker",
+   "pose": "standing",
+   "facing": 270
+  }
+ ],
+ "stageElements": [
+  {
+   "id": "s1",
+   "type": "custom",
+   "x": 4,
+   "y": 5.5,
+   "width": 4,
+   "depth": 2,
+   "height": 0.2,
+   "height2": 0.6,
+   "rotation": 15,
+   "label": "Ramp"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "sh1",
+   "type": "rect",
+   "points": [
+    {
+     "x": 1,
+     "y": 9.5
+    },
+    {
+     "x": 4,
+     "y": 10.5
+    }
+   ],
+   "label": "Desk",
+   "color": "#5a7fa8"
+  }
+ ],
+ "trusses": [],
+ "walls": [
+  {
+   "id": "w1",
+   "x1": 1,
+   "y1": 0,
+   "x2": 11,
+   "y2": 0,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": ""
+  },
+  {
+   "id": "w2",
+   "x1": 1,
+   "y1": 9,
+   "x2": 11,
+   "y2": 9,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": "",
+   "cx": 6,
+   "cy": 11.5
+  }
+ ],
+ "ceilings": [
+  {
+   "id": "d1",
+   "points": [
+    {
+     "x": 1,
+     "y": 0
+    },
+    {
+     "x": 11,
+     "y": 0
+    },
+    {
+     "x": 11,
+     "y": 9
+    },
+    {
+     "x": 1,
+     "y": 9
+    }
+   ],
+   "height": 5,
+   "reflectance": 0.7,
+   "color": "#ffffff",
+   "label": ""
+  }
+ ],
+ "cameras": [],
+ "layers": {
+  "fixtures": {
+   "visible": true,
+   "locked": false
+  },
+  "persons": {
+   "visible": true,
+   "locked": false
+  },
+  "trusses": {
+   "visible": true,
+   "locked": false
+  },
+  "stage": {
+   "visible": true,
+   "locked": false
+  },
+  "shapes": {
+   "visible": true,
+   "locked": false
+  },
+  "ceilings": {
+   "visible": true,
+   "locked": false
+  },
+  "walls": {
+   "visible": true,
+   "locked": false
+  },
+  "floorPlan": {
+   "visible": true,
+   "locked": false
+  }
+ },
+ "scenes": [
+  {
+   "id": "sc1",
+   "name": "Warm",
+   "states": {
+    "h1": {
+     "dimming": 30
+    },
+    "h2": {
+     "dimming": 20
+    }
+   }
+  }
+ ],
+ "floorPlan": {
+  "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAALCAIAAADEEvsIAAAAJUlEQVR42mMwcosiiBiA+MSlO////8dFQhXhUQEkR02CmUQQAQBQ/xe7GwxclwAAAABJRU5ErkJggg==",
+  "name": "plan.png",
+  "widthMeters": 12,
+  "heightMeters": 11,
+  "naturalWidth": 12,
+  "naturalHeight": 11,
+  "offsetX": 0,
+  "offsetY": 0,
+  "opacity": 0.5,
+  "locked": true,
+  "kind": "image"
+ },
+ "customFixtures": []
+}

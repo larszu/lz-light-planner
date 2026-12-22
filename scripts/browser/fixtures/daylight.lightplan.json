@@ -1,0 +1,207 @@
+{
+ "schemaVersion": 1,
+ "meta": {
+  "name": "Daylight",
+  "author": "",
+  "version": "1.0",
+  "createdAt": "2026-01-01T08:00:00.000Z",
+  "updatedAt": "2026-01-01T08:00:00.000Z"
+ },
+ "fixtures": [
+  {
+   "id": "d1",
+   "fixture": {
+    "id": "etc-cs-cyc",
+    "name": "ColorSource CYC",
+    "manufacturer": "ETC",
+    "category": "cyc",
+    "manufacturerUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/ColorSource-CYC/Features.aspx",
+    "datasheetUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/ColorSource-CYC/Features.aspx",
+    "wattage": 133,
+    "lumens": 4117,
+    "beamAngle": 115,
+    "fieldAngle": 145,
+    "beamShape": "linear",
+    "beamRatioWH": 4,
+    "lensType": "fixed",
+    "colorTemp": 0,
+    "colorTempRange": [
+     2700,
+     6500
+    ],
+    "cri": 92,
+    "weight": 4.67,
+    "mountType": "clamp",
+    "dmxChannels": 6
+   },
+   "x": 6,
+   "y": 7,
+   "mountingHeight": 2.5,
+   "aimX": 6,
+   "aimY": 8.5,
+   "bodyRotation": 0,
+   "dimming": 100
+  },
+  {
+   "id": "d2",
+   "fixture": {
+    "id": "etc-s4-36",
+    "name": "Source Four 36°",
+    "manufacturer": "ETC",
+    "category": "profile",
+    "manufacturerUrl": "https://www.etcconnect.com/Products/Entertainment-Fixtures/Source-Four/",
+    "datasheetUrl": "https://www.etcconnect.com/WorkArea/DownloadAsset.aspx?id=10737460423",
+    "wattage": 750,
+    "lumens": 17800,
+    "beamAngle": 36,
+    "fieldAngle": 52,
+    "beamShape": "circular",
+    "beamRatioWH": 1,
+    "lensType": "interchangeable",
+    "colorTemp": 3200,
+    "cri": 100,
+    "weight": 7.3,
+    "mountType": "clamp",
+    "photometric": {
+     "lux": 13700,
+     "distance": 1,
+     "beamAngle": 36,
+     "colorTemp": 3200
+    }
+   },
+   "x": 4,
+   "y": 3,
+   "mountingHeight": 3,
+   "aimX": 6,
+   "aimY": 6,
+   "bodyRotation": 0,
+   "dimming": 40
+  }
+ ],
+ "persons": [
+  {
+   "id": "p1",
+   "x": 6,
+   "y": 6,
+   "height": 1.75,
+   "label": "A",
+   "pose": "standing",
+   "facing": 180
+  }
+ ],
+ "stageElements": [],
+ "shapes": [],
+ "trusses": [],
+ "walls": [
+  {
+   "id": "w1",
+   "x1": 1,
+   "y1": 1,
+   "x2": 11,
+   "y2": 1,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": "",
+   "windows": [
+    {
+     "id": "f1",
+     "start": 2,
+     "width": 3,
+     "sill": 0.8,
+     "top": 2.4,
+     "transmittance": 0.8,
+     "tint": "#dfeef5"
+    },
+    {
+     "id": "f2",
+     "start": 6,
+     "width": 2,
+     "sill": 0,
+     "top": 2.6,
+     "transmittance": 0.5,
+     "tint": "#dfeef5"
+    }
+   ]
+  },
+  {
+   "id": "w2",
+   "x1": 11,
+   "y1": 1,
+   "x2": 11,
+   "y2": 9,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": ""
+  },
+  {
+   "id": "w3",
+   "x1": 11,
+   "y1": 9,
+   "x2": 1,
+   "y2": 9,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": ""
+  },
+  {
+   "id": "w4",
+   "x1": 1,
+   "y1": 9,
+   "x2": 1,
+   "y2": 1,
+   "height": 3,
+   "reflectance": 0.6,
+   "color": "#e8e2d6",
+   "label": ""
+  }
+ ],
+ "ceilings": [],
+ "cameras": [],
+ "layers": {
+  "fixtures": {
+   "visible": true,
+   "locked": false
+  },
+  "persons": {
+   "visible": true,
+   "locked": false
+  },
+  "trusses": {
+   "visible": true,
+   "locked": false
+  },
+  "stage": {
+   "visible": true,
+   "locked": false
+  },
+  "shapes": {
+   "visible": true,
+   "locked": false
+  },
+  "ceilings": {
+   "visible": true,
+   "locked": false
+  },
+  "walls": {
+   "visible": true,
+   "locked": false
+  },
+  "floorPlan": {
+   "visible": true,
+   "locked": false
+  }
+ },
+ "sun": {
+  "enabled": true,
+  "latitude": 51.3,
+  "longitude": 9.5,
+  "date": "2026-06-21",
+  "time": "15:00",
+  "northDeg": 160,
+  "place": "custom"
+ },
+ "customFixtures": []
+}

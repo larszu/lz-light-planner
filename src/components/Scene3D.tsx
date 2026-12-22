@@ -9,7 +9,7 @@ import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { erzeugeDunstStrahl, erzeugeMensch, erzeugeSitze, istSitzend, kelvinZuFarbe, ladePersonModell, tiefsterPunkt, wendeSitzposeAn, Himmel, SZENEN_ZEIT } from '../avplan/scene3d';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { PlacedFixture, Person, StageElement, Truss, Wall, Ceiling, FloorPlan, Layers, CameraView, FloorMaterial, SunSettings } from '../types';
-import { computeHeatMap, surfaceLux, sunSurfaceLux, luxToColor, luxToColorTarget, effectiveFieldAngleDeg, peakCandela } from '../core/lightCalc';
+import { beamFrame, computeHeatMap, floorLight, surfaceLux, sunSurfaceLux, luxToColor, luxToColorTarget, effectiveFieldAngleDeg, peakCandela } from '../core/lightCalc';
 import { getBeamColorHex } from '../core/colorTemp';
 import { sampleWall, isCurved, pointInPolygon, wallSegments, normalizedWindows, type NormWindow } from '../core/geometry';
 import { floorPreset, wallPreset, surfaceCanvas, DEFAULT_FLOOR, backdrop as backdropOf, TECH_BACKDROP, type Backdrop, type BackdropId, type SurfacePreset } from '../core/surfaceTextures';
@@ -482,8 +482,10 @@ const Scene3D = forwardRef<Scene3DHandle, Props>(({ fixtures, persons, stageElem
       if (!hit) { cb(null); return; }
       const p = hit.point;
       const n = hit.face!.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-      // three world (x, yUp, z) + normal → plan space (x, z, height) for surfaceLux.
       const d = daylightRef.current;
+      // The floor carries the heat-map, bounce included: same number as in 2D.
+      if (p.y < 0.01 && n.y > 0.99) { cb(floorLight(lit, d.walls, d.ceilings, d.sun)(p.x, p.z)); return; }
+      // three world (x, yUp, z) + normal → plan space (x, z, height) for surfaceLux.
       const day = d.sun ? sunSurfaceLux(d.sun, d.walls, d.ceilings, p.x, p.z, p.y, n.x, n.z, n.y) : 0;
       cb(Math.max(0, surfaceLux(lit, p.x, p.z, p.y, n.x, n.z, n.y, false) + day));
     };
@@ -1415,14 +1417,10 @@ const Scene3D = forwardRef<Scene3DHandle, Props>(({ fixtures, persons, stageElem
           // ((1−closure)·fieldHalf), oriented in the fixture's own frame.
           if (f.barnDoors) {
             const bd = f.barnDoors;
-            const aN = aimPos.clone().sub(fixturePos).normalize();
-            let right = new THREE.Vector3().crossVectors(aN, new THREE.Vector3(0, 1, 0));
-            if (right.lengthSq() < 1e-6) right.set(1, 0, 0); else right.normalize();
-            const up = new THREE.Vector3().crossVectors(right, aN).normalize();
-            const br = (f.bodyRotation || 0) * Math.PI / 180;
-            const cb = Math.cos(br), sb = Math.sin(br);
-            const R = right.clone().multiplyScalar(cb).add(up.clone().multiplyScalar(sb));
-            const U = right.clone().multiplyScalar(-sb).add(up.clone().multiplyScalar(cb));
+            // plan space (x, y, height) → three world (x, yUp, z)
+            const axis = ([x, y, z]: [number, number, number]) => new THREE.Vector3(x, z, y);
+            const frame = beamFrame(f);
+            const aN = axis(frame.aim), R = axis(frame.right), U = axis(frame.up);
             const L = 1.0;
             const fieldHalf = (fieldAngle / 2) * Math.PI / 180;
             const apR = Math.tan(fieldHalf) * L;

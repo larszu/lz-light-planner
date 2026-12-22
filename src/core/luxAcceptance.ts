@@ -18,9 +18,7 @@
 import type {
   Ceiling, LuxPoint, LuxReading, LuxSeries, PlacedFixture, Scene, Wall,
 } from '../types';
-import {
-  precomputeSurfaceSamples, sunLuxAt, sunSurfaceLux, surfaceLux, totalLux, type SunSurfaceInput,
-} from './lightCalc';
+import { floorLight, sunSurfaceLux, surfaceLux, type SunSurfaceInput } from './lightCalc';
 import { fingerprint } from './documentStamp';
 import type { DocumentTable } from './documentTables';
 
@@ -54,12 +52,7 @@ export function plannedLux(p: Pick<LuxPoint, 'x' | 'y' | 'z' | 'facing'>, light:
   const { walls, ceilings, sun } = light;
   const lit = light.fixtures.filter((f) => !f.hidden);
   if (p.facing === undefined && p.z <= 0) {
-    const samples = walls.length || ceilings.length ? precomputeSurfaceSamples(walls, ceilings, lit) : [];
-    let lux = totalLux(lit, p.x, p.y, samples);
-    if (sun && sun.altitude > 0 && sun.lux > 0) {
-      lux += sunLuxAt(p.x, p.y, sun, walls) + (!walls.length && !ceilings.length ? sun.skyLux ?? 0 : 0);
-    }
-    return { lux, basis: 'heatmap' };
+    return { lux: floorLight(lit, walls, ceilings, sun)(p.x, p.y), basis: 'heatmap' };
   }
   const a = ((p.facing ?? 0) * Math.PI) / 180;
   const n = p.facing === undefined ? { x: 0, y: 0, z: 1 } : { x: Math.cos(a), y: Math.sin(a), z: 0 };

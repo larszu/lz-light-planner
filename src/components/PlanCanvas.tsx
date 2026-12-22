@@ -3,7 +3,7 @@ import { useTranslation } from '../i18n';
 import { planAblage, ziehtDateien } from '../avplan/floorplan';
 import type { PlacedFixture, Shape, Tool, ViewTransform, FloorPlan, Fixture, Person, StageElement, Truss, Wall, Ceiling, Layers, CameraView, LuxSeries } from '../types';
 import type { PlanMode } from '../App';
-import { computeHeatMap, luxToColor, luxToColorTarget, totalLux, effectiveFieldAngleDeg, precomputeSurfaceSamples } from '../core/lightCalc';
+import { computeHeatMap, luxToColor, luxToColorTarget, floorLight, effectiveFieldAngleDeg } from '../core/lightCalc';
 import { sampleWall, isCurved, wallControl, wallMidHandle, curveControlForMid, distToWall, pointInPolygon, wallSegments, normalizedWindows, pointAtRun } from '../core/geometry';
 import type { ResolvedSun } from '../core/sun';
 import { drawFixtureSymbol } from '../utils/fixtureSymbols';
@@ -188,7 +188,7 @@ const PlanCanvas: React.FC<Props> = ({
   }, []);
 
   // Reflecting surface patches (walls + ceilings) for the cursor lux readout.
-  const wallSamples = useMemo(() => precomputeSurfaceSamples(walls, ceilings, fixtures), [walls, ceilings, fixtures]);
+  const luxAt = useMemo(() => floorLight(fixtures, walls, ceilings, sun), [fixtures, walls, ceilings, sun]);
 
   // Snap a world coordinate to the grid (if enabled), else to 0.1 m.
   const snap = useCallback(
@@ -1563,7 +1563,7 @@ const PlanCanvas: React.FC<Props> = ({
   const handleMouseMove = (e: React.MouseEvent) => {
     const [sx, sy] = getCanvasPos(e);
     const [wx, wy] = screenToWorld(sx, sy);
-    if (fixtures.length > 0) onCursorLux(totalLux(fixtures, wx, wy, wallSamples));
+    if (fixtures.length > 0 || sun) onCursorLux(luxAt(wx, wy));
     else onCursorLux(null);
 
     // Live rubber-band for the wall path tool (no drag involved).
