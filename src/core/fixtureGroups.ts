@@ -42,7 +42,8 @@ import type { FixtureGroup, PlacedFixture, Truss } from '../types';
 import {
   DEFAULT_TEMPLATE, type PhaseTemplate, circuitLabel, distributionFor,
 } from './powerDistribution';
-import { mvrAddress, mvrChannel, unitNumberChanges } from './mvrExport';
+import { hasMovingHead, mvrAddress, mvrChannel, unitNumberChanges } from './mvrExport';
+import { gdtfSpecNames } from './mvrIdentity';
 import { cableRuns } from './rigCables';
 
 /** Was auf dem Blatt steht, wo eine Gruppe keinen Namen bekommen hat. */
@@ -155,7 +156,7 @@ export function groupTable(
 // ─── Was der MVR-Export NICHT mitnimmt ─────────────────────────────────────
 
 export type OmissionKind =
-  | 'addresses' | 'badAddresses' | 'channels' | 'badChannels' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
+  | 'addresses' | 'badAddresses' | 'channels' | 'badChannels' | 'gdtf' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
 
 /** Den Satz dazu bildet der Dialog (`omissionNote`): er steht in der Sprache des Nutzers. */
 export interface MvrOmission {
@@ -203,14 +204,19 @@ export function mvrOmissions(
   const fremderKanal = fixtures.filter((f) => f.channel != null && mvrChannel(f) == null).length;
   if (fremderKanal > 0) out.push({ kind: 'badChannels', count: fremderKanal });
 
+  // Die Datei nennt je Typ eine `.gdtf` und legt keine bei. Findet das andere
+  // Programm den Typ nicht in seiner Bibliothek, steht dort ein Platzhalter.
+  const typen = gdtfSpecNames(fixtures.map((f) => f.fixture)).byType.size;
+  if (typen > 0) out.push({ kind: 'gdtf', count: typen });
+
   if (trusses.length > 0) {
     out.push({ kind: 'trusses', count: trusses.length });
   }
 
   // Die Matrix traegt Ort und Strahlrichtung. Die Drehung des Gehaeuses um den
   // Strahl rechnet das Lichtmodell mit (ovaler Strahl, Fluegeltore); in der
-  // Datei fehlt sie.
-  const gedreht = fixtures.filter((f) => (f.bodyRotation || 0) % 360 !== 0).length;
+  // Datei fehlt sie. Bei Moving Heads ist sie die Lage des Fusses und steht drin.
+  const gedreht = fixtures.filter((f) => !hasMovingHead(f) && (f.bodyRotation || 0) % 360 !== 0).length;
   if (gedreht > 0) out.push({ kind: 'rotations', count: gedreht });
 
   const andereUnit = fixtures.filter(unitNumberChanges).length;

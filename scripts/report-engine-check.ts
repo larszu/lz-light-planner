@@ -321,4 +321,14 @@ const traverse = (id: string, y: number, label: string): Truss =>
   assert.ok(pkg.scripts?.['reports:check'], 'reports:check fehlt in package.json');
 }
 
+// Die Fokusliste sagt „unfocused fixtures come first". Fokussiert ist aber „ja"
+// oder leer, und Leeres stand am Ende: oben standen die fertigen Lampen.
+{
+  const def = REPORTS.find((r) => r.id === 'focus')!;
+  const rig = [1, 2, 3, 4].map((kanal) => lampe(`fokus-${kanal}`, { kanal, fokussiert: kanal % 2 === 1 }));
+  const blatt = renderReport(def, rig, fieldContext(rig, [], 'sacn', 'ABC'));
+  const reihenfolge = blatt.rows.map((z) => z[blatt.def.columns.indexOf('channel')]);
+  assert.deepEqual(reihenfolge, [2, 4, 1, 3], 'die Fokusliste beginnt nicht mit den offenen Lampen');
+}
+
 console.log('OK report-engine-check: die Blaetter sind Sichten auf ein Modell, nicht zwoelf Dokumente.');

@@ -90,6 +90,10 @@ export function stableUuid(seed: string): string {
 export const fixtureUuid = (projectId: string, fixtureId: string): string =>
   stableUuid(`lightplanner:fixture:${projectId}:${fixtureId}`);
 
+/** Dieselbe Regel für den Zielpunkt eines Moving Heads (`<FocusPoint>`). */
+export const focusUuid = (projectId: string, fixtureId: string): string =>
+  stableUuid(`lightplanner:focus:${projectId}:${fixtureId}`);
+
 /** Dieselbe Regel für die Ebene. */
 export const layerUuid = (projectId: string, layerName: string): string =>
   stableUuid(`lightplanner:layer:${projectId}:${layerName}`);

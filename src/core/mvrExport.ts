@@ -3,14 +3,15 @@
 // between tools (Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX, …) without
 // re-keying. An .mvr is a ZIP holding GeneralSceneDescription.xml.
 //
-// We export every fixture as an MVR <Fixture> with a world transform (aimed at
-// its focus point), its DMX address and channel/unit numbers, referencing a
-// GDTF spec by name. GDTF profile files are not embedded — importers relink the
+// We export every fixture as an MVR <Fixture> with a world transform, its DMX
+// address and channel/unit numbers, referencing a GDTF spec by name. A
+// conventional fixture is turned towards its focus point; a moving head keeps
+// its base as it hangs and names the focus point (<Focus>). GDTF profile files are not embedded — importers relink the
 // fixture type from their own library — so this is a best-effort, widely
 // readable transfer of the plot layout and patch, which is the high-value part.
 import type { PlacedFixture, Truss } from '../types';
 import { UNIVERSE_SIZE, modeOf } from './patch';
-import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
+import { fixtureUuid, focusUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
 import { SACN_MAX } from './universeIdentity';
 import { crc32 } from './zipRead';
 
@@ -27,11 +28,14 @@ import { crc32 } from './zipRead';
  *
  * 1.0  y des Plans unveraendert: die Szene stand gespiegelt.
  * 1.1  rechtshaendig, wie es die Spezifikation verlangt.
+ * 1.2  Moving Heads: die Matrix ist die Lage des Fusses, das Ziel steht in
+ *      <Focus>. Bis 1.1 war das ganze Geraet zum Ziel gekippt, und jede
+ *      Pan/Tilt-Bewegung ging vom gekippten Fuss aus.
  *
  * Leser unterscheiden die beiden an dieser Nummer (der Shading-Simulator von
  * lz-scopes dreht 1.0 selbst um). Wer die Lage im Raum aendert, zaehlt hoch.
  */
-const EXPORT_VERSION = '1.1';
+const EXPORT_VERSION = '1.2';
 
 // XML 1.0 kennt keine Steuerzeichen und keine halben Zeichenpaare, auch nicht
 // maskiert. Eines davon in einem Lampennamen, und kein Leser oeffnet die Datei.
@@ -48,6 +52,31 @@ const xmlEsc = (s: string) => s.replace(NOT_XML, '').replace(/[<>&'"]/g, (c) => 
  * und Zielpunkt nie auseinanderlaufen.
  */
 const toScene = (x: number, y: number, height: number) => [x * 1000, -y * 1000, height * 1000];
+
+const row = (v: number[]) => `{${v.map((n) => (Math.round(n * 1e6) / 1e6 || 0)).join(',')}}`;
+
+/**
+ * Ein Geraet, das den Kopf bewegt: gedreht wird am Pult, nicht am Haken. Eine
+ * fremde Projektdatei kann die Kategorie weglassen; das bricht keinen Export ab.
+ */
+export const hasMovingHead = ({ fixture }: Pick<PlacedFixture, 'fixture'>): boolean =>
+  (fixture.category as string | undefined)?.startsWith('moving-') ?? false;
+
+/**
+ * Die Lage des Fusses: gerade haengend, um die Senkrechte gedreht.
+ *
+ * GDTF zeichnet ein Geraet haengend, Pan um z, Tilt um x, der Strahl geht bei
+ * Tilt 0 nach −z. Positiver Tilt schwenkt ihn damit nach +y des Geraets. Im
+ * Planer zeigt der Kopf bei Pan 0 in Richtung `bodyRotation` (`dmxLive.ts`),
+ * also muss +y des Geraets dorthin zeigen. Die Gehaeusedrehung zaehlt im Plan
+ * im Uhrzeigersinn, in der Szene gegen ihn; daher das Minus.
+ */
+function baseMatrix(f: PlacedFixture): string {
+  const h = ((f.bodyRotation || 0) * Math.PI) / 180;
+  const y = [Math.cos(h), -Math.sin(h), 0];
+  const x = [y[1], -y[0], 0];
+  return `${row(x)}${row(y)}${row([0, 0, 1])}${row(toScene(f.x, f.y, f.mountingHeight))}`;
+}
 
 // 4×3 MVR matrix, four rows {u}{v}{w}{o}: the fixture's local X/Y/Z axes in the
 // scene, then its position. The local −Z (GDTF beam axis) is aimed at the focus
@@ -67,8 +96,7 @@ function aimMatrix(f: PlacedFixture): string {
   let xl = Math.hypot(...x) || 1; x = x.map((v) => v / xl);
   // y = z × x
   const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
-  const g = (v: number[]) => `{${v.map((n) => (Math.round(n * 1e6) / 1e6)).join(',')}}`;
-  return `${g(x)}${g(y)}${g(z)}${g(pos)}`;
+  return `${row(x)}${row(y)}${row(z)}${row(pos)}`;
 }
 
 // Maps each distinct fixture *type* to a stable, 1-based integer for a single
@@ -153,11 +181,14 @@ function fixtureXml(
   // ein leeres <Address> lesen manche Programme (pymvr) als Adresse 1.
   const addr = mvrAddress(f);
   const purpose = f.purpose?.trim();
+  const moving = hasMovingHead(f);
+  const focus = focusUuid(projectId, f.id);
   return [
     `      <Fixture name="${name}" uuid="${fixtureUuid(projectId, f.id)}">`,
-    `        <Matrix>${aimMatrix(f)}</Matrix>`,
+    `        <Matrix>${moving ? baseMatrix(f) : aimMatrix(f)}</Matrix>`,
     `        <GDTFSpec>${xmlEsc(spec)}</GDTFSpec>`,
     `        <GDTFMode>${xmlEsc(modeName)}</GDTFMode>`,
+    ...(moving ? [`        <Focus>${focus}</Focus>`] : []),
     ...(purpose ? [`        <Function>${xmlEsc(purpose)}</Function>`] : []),
     ...(addr != null ? [`        <Addresses><Address break="0">${addr}</Address></Addresses>`] : []),
     `        <FixtureID>${fid}</FixtureID>`,
@@ -167,6 +198,13 @@ function fixtureXml(
     `        <CustomId>0</CustomId>`,
     `        <CastShadow>true</CastShadow>`,
     `      </Fixture>`,
+    // Der Zielpunkt am Boden. <Geometries> ist Pflicht (Tabelle 24), auch leer.
+    ...(moving ? [
+      `      <FocusPoint name="${name}" uuid="${focus}">`,
+      `        <Matrix>${row([1, 0, 0])}${row([0, 1, 0])}${row([0, 0, 1])}${row(toScene(f.aimX, f.aimY, 0))}</Matrix>`,
+      '        <Geometries/>',
+      '      </FocusPoint>',
+    ] : []),
   ].join('\n');
 }
 

@@ -196,6 +196,10 @@ const traversen: Truss[] = [
   for (const [grad, soll] of [[0, undefined], [360, undefined], [37, 1], [-90, 1]] as const) {
     assert.equal(mit({ bodyRotation: grad }, 'rotations'), soll, `Gehaeusedrehung ${grad}`);
   }
+  // Beim Moving Head ist die Drehung die Lage des Fusses, und die steht drin.
+  assert.equal(mit({ bodyRotation: 37, fixture: { ...rig[0].fixture, category: 'moving-spot' } }, 'rotations'), undefined, 'gedrehter Moving Head');
+  // Gezaehlt werden Typen, nicht Lampen: beigelegt ist keine einzige GDTF-Datei.
+  assert.equal(mvrOmissions([rig[0], rig[0]], [], []).find((x) => x.kind === 'gdtf')?.count, 1, 'Typen ohne GDTF-Datei');
   // Gezaehlt wird, wessen Unit-Nummer in der Datei anders lautet als im Plan.
   for (const [unit, soll] of [
     [undefined, undefined], ['', undefined], [' 12 ', undefined], ['F1', 1], ['12a', 1], ['1-5', 1], ['Links', 1], ['007', 1],
