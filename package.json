@@ -126,7 +126,8 @@
     "appId": "com.larszumpe.lightplanner",
     "productName": "LZ Light Planner",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
@@ -153,7 +154,7 @@
           "arch": "arm64"
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
       "artifactName": "LZ-Light-Planner-${version}-${arch}.${ext}",
       "identity": "-",

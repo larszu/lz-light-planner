@@ -209,10 +209,11 @@ translator as their last argument (`src/core/text.ts`) instead of returning
 fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
-**App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and
-signet) and `public/favicon.svg` (pictogram only, for sizes below 48 px) are the
-masters; `npm i --no-save sharp png-to-ico && node scripts/make-icon.mjs`
-rasterises every PNG and `build/icon.ico` from them. The company logo files
+**App icon and logo.** The icon family lives in
+[larszu/lz-icons](https://github.com/larszu/lz-icons) — `build/icon.*`,
+`public/favicon.*`, `public/apple-touch-icon.png` and `public/icon*.png` are
+copied from there (`python3 verteilen.py lz-light-planner`), never drawn or
+re-rasterised here. The company logo files
 under `public/brand/` are the outlines from the Brand Kit 2.0 — never retyped.
 The header shows the signet without its tally dot, because the Save button
 already carries the one red of that view.
