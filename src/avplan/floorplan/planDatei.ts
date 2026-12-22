@@ -141,7 +141,7 @@ const ladeBild = (src: string): Promise<HTMLImageElement> =>
 /**
  * Eine Datei als Plan laden. Bilder ueber `maxKante` werden als JPEG (0,9)
  * verkleinert; kleinere bleiben unveraendert. PDFs rendert der uebergebene
- * Renderer auf weissem Grund, hoechstens `maxKante` lang.
+ * Renderer auf weissem Grund, hoechstens `pdfMaxKante` lang.
  */
 export async function ladePlanDatei(datei: File, o: PlanLadeOptionen = {}): Promise<GeladenerPlan> {
   const maxKante = o.maxKante ?? PLAN_MAX_KANTE
