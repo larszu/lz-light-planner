@@ -55,6 +55,8 @@ that works for your own devices only, and the app then runs for a few days.
 The app icon and the launch image come from `public/favicon.svg`:
 `npm run ios:bilder` (needs `rsvg-convert`, `brew install librsvg`). Only needed
 when the mark or the brand colour changes; the images are in the repo.
+The mark itself comes from [larszu/lz-icons](https://github.com/larszu/lz-icons)
+and is only copied here, never redrawn.
 
 CI: `.github/workflows/ios.yml` builds on `macos-26` without signing for the
 simulator, starts the app on an iPhone and an iPad, and uploads screenshots and
