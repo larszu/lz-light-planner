@@ -42,10 +42,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DROP_LABEL, FORMATS, TARGETS, buildConsoleFile, consoleFileName, dropReason,
-  exportPreflight, machineCell, type ConsoleTarget,
+  FORMATS, TARGETS, buildConsoleFile, consoleFileName, dropReason,
+  exportPreflight, machineCell, type ConsoleTarget, type DropReason,
 } from '../src/core/consoleExport.ts';
 import { NOT_SET, cell, fieldContext } from '../src/core/reportFields.ts';
+import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -61,6 +62,28 @@ const ohneKommentare = (rel: string): string =>
   lies(rel)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^[ \t]*\/\/.*$/gm, '');
+
+/**
+ * Was der Nutzer liest, in beiden Sprachen: Englisch steht als Ausgangstext im
+ * Dialog, Deutsch im Woerterbuch. Die Suite-Kopie setzt `dlg.` vor den
+ * Schluessel. Bis hierher standen diese Saetze fest im Rechenmodul, und die
+ * englische Oberflaeche zeigte sie auf Deutsch.
+ */
+const texte = (key: string): { de: string; en: string } => {
+  const m = [...ohneKommentare('../src/components/ScheduleDialog.tsx')
+    .matchAll(/\bt\('(?:dlg\.)?([\w.]+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === key);
+  const deutsch = Object.entries(de).find(([k]) => k === key || k === `dlg.${key}`)?.[1];
+  assert.ok(m && deutsch, `${key} fehlt im Dialog oder im Woerterbuch`);
+  assert.notEqual(m[2], deutsch, `${key}: beide Sprachen sind gleich`);
+  assert.doesNotMatch(m[2], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${key}: der englische Text ist deutsch`);
+  return { de: deutsch, en: m[2] };
+};
+
+const NAME: Record<ConsoleTarget, string> = { 'eos-lightwright': 'sch.exp.consoleName.eos', csv: 'sch.exp.consoleName.csv' };
+const ERKLAERUNG: Record<ConsoleTarget, string> = { 'eos-lightwright': 'sch.exp.consoleNote.eos', csv: 'sch.exp.consoleNote.csv' };
+const GRUND: Record<DropReason, string> = {
+  'no-channel': 'sch.exp.consoleDrop.channel', 'no-address': 'sch.exp.consoleDrop.address', 'no-type': 'sch.exp.consoleDrop.type',
+};
 
 const lampe = (
   id: string,
@@ -89,9 +112,11 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
   assert.equal(eos.separator, '\t', 'Eos will Tabulatoren');
   assert.equal(eos.newline, '\r\n', 'Eos will Windows-Zeilenenden');
   assert.equal(eos.extension, 'txt', 'Eos will .txt');
-  // Und die Begruendung steht dabei, damit niemand daran „aufraeumt".
-  assert.match(eos.note, /CRLF/);
-  assert.match(eos.note, /Device Type/i);
+  // Und der Nutzer liest es, bevor er speichert: in beiden Sprachen.
+  for (const satz of Object.values(texte(ERKLAERUNG['eos-lightwright']))) {
+    assert.match(satz, /CRLF/);
+    assert.match(satz, /Device Type/i);
+  }
 
   // Die CSV ist NICHT die deutsche Excel-CSV: diese Datei liest eine
   // Maschine, kein Tabellenblatt.
@@ -104,8 +129,8 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
   for (const id of TARGETS) {
     const f = FORMATS[id];
     assert.equal(f.header.length, f.columns.length, `${id}: Kopf und Spalten verschieden lang`);
-    assert.ok(f.note.length > 40, `${id} ohne Begruendung`);
-    assert.ok(f.label.length > 3, `${id} ohne Namen`);
+    for (const satz of Object.values(texte(ERKLAERUNG[id]))) assert.ok(satz.length > 40, `${id} ohne Begruendung`);
+    for (const name of Object.values(texte(NAME[id]))) assert.ok(name.length > 3, `${id} ohne Namen`);
   }
   assert.deepEqual(FORMATS['eos-lightwright'].header.slice(0, 2), ['Channel', 'Type']);
 
@@ -136,9 +161,10 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
     ['no-address', 'no-channel', 'no-type']);
   // Jeder Grund hat einen Satz, und keiner ist leer.
   for (const r of ['no-channel', 'no-address', 'no-type'] as const) {
-    assert.ok(DROP_LABEL[r].length > 20, r);
+    for (const satz of Object.values(texte(GRUND[r]))) assert.ok(satz.length > 20, r);
   }
-  assert.match(DROP_LABEL['no-type'], /ohne es zu sagen/);
+  assert.match(texte(GRUND['no-type']).de, /ohne es zu sagen/);
+  assert.match(texte(GRUND['no-type']).en, /without saying so/);
 
   // UND DIE DATEI ENTHAELT GENAU DAS ANGEKUENDIGTE. Zwei Regeln — eine fuers
   // Warnen, eine fuers Schreiben — koennten auseinanderlaufen, und dann
@@ -230,7 +256,9 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
     'die Datei wird nicht gebaut oder kennt den Feld-Zusammenhang nicht');
   assert.match(dialog, /pultVorschau\.dropped\.length > 0/, 'was fehlt, wird nicht gezeigt');
   assert.match(dialog, /pultVorschau\.unverifiable > 0/, 'die Ungewissheit wird verschwiegen');
-  assert.match(dialog, /DROP_LABEL\[r\]/, 'die Gruende stehen nicht dabei');
+  assert.match(dialog, /dropNote\(t, r\)/, 'die Gruende stehen nicht dabei');
+  assert.match(dialog, /consoleNote\(t, consoleTarget\)/, 'die Erklaerung zum Ziel steht nicht dabei');
+  assert.match(dialog, /consoleName\(t, id\)/, 'die Ziele haben keinen Namen');
   // NICHT ueber `downloadCsv`: dort haengt eine Byte-Order-Mark vorn, und die
   // stuende in einer Datei, die ein Pult feldweise liest, im ersten
   // Spaltennamen.

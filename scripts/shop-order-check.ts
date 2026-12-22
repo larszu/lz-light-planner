@@ -45,6 +45,7 @@ import { readFileSync } from 'node:fs';
 import {
   BASIS_LABEL, KIND_LABEL, SHOP_HEADERS, shopOrder, shopOrderGaps, shopOrderTable,
 } from '../src/core/shopOrder.ts';
+import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
 import type { InventoryItem, InventoryOwnership } from '../src/inventory/types.ts';
 
@@ -61,6 +62,22 @@ const ohneKommentare = (rel: string): string =>
   lies(rel)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^[ \t]*\/\/.*$/gm, '');
+
+/**
+ * Was der Nutzer liest, in beiden Sprachen: Englisch steht als Ausgangstext im
+ * Dialog, Deutsch im Woerterbuch. Die Suite-Kopie setzt `dlg.` vor den
+ * Schluessel. Bis hierher standen diese Saetze fest im Rechenmodul, und die
+ * englische Oberflaeche zeigte sie auf Deutsch.
+ */
+const texte = (key: string): { de: string; en: string } => {
+  const m = [...ohneKommentare('../src/components/ScheduleDialog.tsx')
+    .matchAll(/\bt\('(?:dlg\.)?([\w.]+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === key);
+  const deutsch = Object.entries(de).find(([k]) => k === key || k === `dlg.${key}`)?.[1];
+  assert.ok(m && deutsch, `${key} fehlt im Dialog oder im Woerterbuch`);
+  assert.notEqual(m[2], deutsch, `${key}: beide Sprachen sind gleich`);
+  assert.doesNotMatch(m[2], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${key}: der englische Text ist deutsch`);
+  return { de: deutsch, en: m[2] };
+};
 
 const lampe = (id: string, modell = 'Source Four 26', hersteller = 'ETC', gel?: string[]): PlacedFixture => ({
   id,
@@ -224,17 +241,19 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
 {
   const luecken = shopOrderGaps(n(1));
   assert.equal(luecken.length, 2, JSON.stringify(luecken));
-  assert.ok(luecken.some((g) => /Gobo/i.test(g.label)));
-  assert.ok(luecken.some((g) => /Infrastruktur/i.test(g.label)));
-  for (const g of luecken) assert.ok(g.message.length > 40, g.label);
+  assert.deepEqual(luecken.map((g) => g.kind), ['gobos', 'infrastructure']);
+  for (const g of luecken) assert.ok(g.message.length > 40, g.kind);
+  for (const name of Object.values(texte('sch.exp.shopGap.gobos'))) assert.match(name, /Gobo/i);
+  assert.match(texte('sch.exp.shopGap.infrastructure').de, /Infrastruktur/i);
+  assert.match(texte('sch.exp.shopGap.infrastructure').en, /Infrastructure/i);
   // Und die Gobo-Luecke ist GERECHNET: eine Leuchte, die das Feld fuehrt,
   // laesst sie verschwinden. Waere sie aufgezaehlt, stuende sie ewig da.
   const mitGobo = [{ ...n(1)[0], goboIds: ['g1'] } as unknown as PlacedFixture];
-  assert.equal(shopOrderGaps(mitGobo).some((g) => /Gobo/i.test(g.label)), false,
+  assert.equal(shopOrderGaps(mitGobo).some((g) => g.kind === 'gobos'), false,
     'die Gobo-Luecke ist aufgezaehlt statt gerechnet');
   // Die Infrastruktur-Luecke bleibt: sie liegt im cable-planner und nicht an
   // einem Feld dieses Modells.
-  assert.ok(shopOrderGaps(mitGobo).some((g) => /Infrastruktur/i.test(g.label)));
+  assert.ok(shopOrderGaps(mitGobo).some((g) => g.kind === 'infrastructure'));
 }
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
@@ -246,6 +265,7 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
   assert.match(dialog, /useInventoryStore\(\(st\) => st\.items\)/, 'der Bestand kommt nicht aus dem Lager');
   assert.match(dialog, /shopOrder\(fixtures, lagerBestand\)/, 'die Bestellung wird nicht gerechnet');
   assert.match(dialog, /shopOrderGaps\(fixtures\)/, 'die Luecken stehen nirgends');
+  assert.match(dialog, /shopGapName\(t, g\.kind\)/, 'die Luecken haben im Dialog keinen Namen');
   assert.match(dialog, /bestellung\.unmatched > 0/, 'die ungedeckten Zeilen bleiben unerwaehnt');
   // Die Ausgabe geht ueber `exportTable` und traegt damit den Stand-Stempel
   // (ADR-004): wer die Liste verschickt, soll sehen, aus welchem Stand sie

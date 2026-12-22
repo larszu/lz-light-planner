@@ -804,7 +804,17 @@ export const de: Record<string, string> = {
   'sch.exp.colours': 'Farbliste (CSV)',
   'sch.exp.coloursNote': 'Gel-Schnitte je Code – für Farb-Bestellung & Vorbereitung.',
   'sch.exp.console': 'Patch fürs Pult',
+  'sch.exp.consoleDrop.address': 'ohne DMX-Adresse – es gibt nichts zu patchen',
+  'sch.exp.consoleDrop.channel': 'ohne Kanalnummer – das Pult spricht Geräte über den Kanal an',
+  'sch.exp.consoleDrop.type':
+    'ohne Gerätetyp – Eos verwirft solche Zeilen beim Import, ohne es zu sagen',
   'sch.exp.consoleDropped': '{n} von {m} Zeilen gehen NICHT mit:',
+  'sch.exp.consoleName.csv': 'CSV (kleinster gemeinsamer Nenner)',
+  'sch.exp.consoleName.eos': 'ETC Eos (Lightwright-Import, .txt)',
+  'sch.exp.consoleNote.csv':
+    'Komma-getrennt und CRLF — nicht das Semikolon der deutschen Excel-Ausgaben: diese Datei liest eine Maschine, kein Tabellenblatt.',
+  'sch.exp.consoleNote.eos':
+    'Tabulator-getrennt, Windows-Zeilenenden (CRLF), Endung .txt — so und nicht anders nimmt Eos die Datei an. Und: Eos übernimmt NUR Zeilen, deren Device Type in seiner Bibliothek steht. Welche das ist, weiß dieser Rechner nicht.',
   'sch.exp.consoleUnverifiable':
     'Ob die übrigen {n} Zeilen ankommen, hängt an der Geräte-Bibliothek des Pults. Das kann dieser Rechner nicht wissen — geprüft wird es beim Import.',
   'sch.exp.groups': 'Gruppen-Blatt (CSV)',
@@ -850,6 +860,8 @@ export const de: Record<string, string> = {
   'sch.exp.schedule': 'Instrument Schedule (CSV)',
   'sch.exp.scheduleNote': 'Patch, Position, Gel & Zweck je Leuchte – für Tabellenkalkulation.',
   'sch.exp.shop': 'Bestellliste (CSV)',
+  'sch.exp.shopGap.gobos': 'Gobos / Schablonen',
+  'sch.exp.shopGap.infrastructure': 'Infrastruktur mit Anschluss-Angaben',
   'sch.exp.shopGaps': 'Nicht aus diesem Plan:',
   'sch.exp.shopNote':
     'Bedarf aus dem Plan, gedeckt aus dem Lager: eigen, fremd (kommt zurück) und was übrig bleibt.',

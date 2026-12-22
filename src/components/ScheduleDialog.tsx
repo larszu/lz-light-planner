@@ -26,13 +26,13 @@ import {
   REPORTS, renderReport, reportGaps, reportTable, findReport,
 } from '../core/reportEngine';
 import {
-  DROP_LABEL, FORMATS, TARGETS, buildConsoleFile, consoleFileName, exportPreflight,
-  type ConsoleTarget,
+  FORMATS, TARGETS, buildConsoleFile, consoleFileName, exportPreflight,
+  type ConsoleTarget, type DropReason,
 } from '../core/consoleExport';
 import {
   CABLE_HEADERS, KIND_LABEL, LENGTH_BASIS_NOTE, cableGaps, cableRuns, cableTable, cableTotals,
 } from '../core/rigCables';
-import { shopOrder, shopOrderGaps, shopOrderTable } from '../core/shopOrder';
+import { shopOrder, shopOrderGaps, shopOrderTable, type ShopGapKind } from '../core/shopOrder';
 import {
   FIT_BASIS_NOTE, LABEL_DEFS, PADDING_MM, STOCKS, findLabelDef, findStock, labelSheet,
 } from '../core/labelSheet';
@@ -148,6 +148,35 @@ const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind):
     case 'notes': return t('sch.exp.omitNote.notes', 'Work notes stay in your own project on purpose and go into no foreign-format export.');
     case 'circuits': return t('sch.exp.omitNote.circuits', 'MVR has no field for circuits, phases and load. Take the circuit list (CSV) along.');
     case 'cables': return t('sch.exp.omitNote.cables', 'MVR has no cables. Take the cable list (CSV) along, it holds every run with length and connector.');
+  }
+};
+
+const shopGapName = (t: (k: string, de: string) => string, kind: ShopGapKind): string => {
+  switch (kind) {
+    case 'gobos': return t('sch.exp.shopGap.gobos', 'Gobos / templates');
+    case 'infrastructure': return t('sch.exp.shopGap.infrastructure', 'Infrastructure with connector details');
+  }
+};
+
+const consoleName = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+  switch (target) {
+    case 'eos-lightwright': return t('sch.exp.consoleName.eos', 'ETC Eos (Lightwright import, .txt)');
+    case 'csv': return t('sch.exp.consoleName.csv', 'CSV (lowest common denominator)');
+  }
+};
+
+const consoleNote = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+  switch (target) {
+    case 'eos-lightwright': return t('sch.exp.consoleNote.eos', 'Separated by tabs, Windows line endings (CRLF), file name ending in .txt: Eos accepts the file this way only. Eos also takes ONLY rows whose device type is in its own library. This computer cannot know which ones those are.');
+    case 'csv': return t('sch.exp.consoleNote.csv', 'Separated by commas, with CRLF line endings, not by the semicolon of a German Excel file: a machine reads this file, not a spreadsheet.');
+  }
+};
+
+const dropNote = (t: (k: string, de: string) => string, reason: DropReason): string => {
+  switch (reason) {
+    case 'no-channel': return t('sch.exp.consoleDrop.channel', 'no channel number \u2013 the console finds fixtures by their channel');
+    case 'no-address': return t('sch.exp.consoleDrop.address', 'no DMX address \u2013 there is nothing to patch');
+    case 'no-type': return t('sch.exp.consoleDrop.type', 'no fixture type \u2013 Eos drops such rows on import without saying so');
   }
 };
 
@@ -697,7 +726,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           <div className="magic-chips">
             {g.fs.map((f) => (
               <button key={f.id} className={`magic-chip ${f.focused ? 'focused' : ''}`} onClick={() => onLocate([f.id])}
-                title={`${f.fixture.name} · ${f.x},${f.y} · ${f.mountingHeight} m${f.focused ? ' · fokussiert' : ''}`}>
+                title={`${f.fixture.name} · ${f.x},${f.y} · ${f.mountingHeight} m${f.focused ? ` · ${t('sch.focused', 'focused')}` : ''}`}>
                 <span className="mc-tint" style={{ background: cssRgb(cctToRgb(getFixtureCCT(f))) }} />
                 <span className="mc-ch">{f.channel ?? '–'}</span>
                 <span className="mc-meta">
@@ -1259,7 +1288,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
       {circuits.length > 0 && (
         <div className="circuit-strip">
           {circuits.map((c) => (
-            <div key={c.index} className="circuit-chip" title={`${c.fixtureCount} Leuchten · ${c.watts} W`}>
+            <div key={c.index} className="circuit-chip" title={`${c.fixtureCount} ${t('sch.fixtures', 'fixtures')} · ${c.watts} W`}>
               <span className="cc-name">C{c.index}</span>
               <span className={`cc-bar ${utilClass(c.utilization)}`}><i style={{ width: `${Math.min(100, c.utilization * 100)}%` }} /></span>
               <span className="cc-val">{c.watts} W</span>
@@ -1505,7 +1534,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           {bestellLuecken.length > 0 && (
             <span className="prop-derived">
               {t('sch.exp.shopGaps', 'Not from this plan:')}{' '}
-              {bestellLuecken.map((g) => g.label).join(' · ')}
+              {bestellLuecken.map((g) => shopGapName(t, g.kind)).join(' · ')}
             </span>
           )}
         </div>
@@ -1542,10 +1571,10 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
               style={{ marginRight: 8 }}
             >
               {TARGETS.map((id) => (
-                <option key={id} value={id}>{FORMATS[id].label}</option>
+                <option key={id} value={id}>{consoleName(t, id)}</option>
               ))}
             </select>
-            {pultVorschau.note}
+            {consoleNote(t, consoleTarget)}
           </span>
           {/* Was NICHT mitgeht, mit Grund — vor dem Speichern. Eine Datei,
               die stillschweigend die Haelfte verliert, ist schlimmer als
@@ -1558,7 +1587,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                 .replace('{m}', String(fixtures.length))}
               {' '}
               {[...new Set(pultVorschau.dropped.map((d) => d.reason))]
-                .map((r) => DROP_LABEL[r]).join(' · ')}
+                .map((r) => dropNote(t, r)).join(' · ')}
             </span>
           )}
           {pultVorschau.unverifiable > 0 && (

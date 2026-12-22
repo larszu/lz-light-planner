@@ -179,8 +179,11 @@ export function shopOrder(
   };
 }
 
+export type ShopGapKind = 'gobos' | 'infrastructure';
+
 export interface ShopGap {
-  label: string;
+  /** Den Namen dazu bildet der Dialog (`shopGapName`): er steht in der Sprache des Nutzers. */
+  kind: ShopGapKind;
   message: string;
 }
 
@@ -201,14 +204,14 @@ export function shopOrderGaps(fixtures: readonly PlacedFixture[]): ShopGap[] {
   );
   if (!hatGoboFeld) {
     out.push({
-      label: 'Gobos / Schablonen',
+      kind: 'gobos',
       message: 'Der Beleg nennt sie als Zubehör der Bestellung. Dieser Plan führt kein '
         + 'Gobo-Feld an der Leuchte — die Zeilen entstehen, sobald es eines gibt; '
         + 'erfunden werden sie nicht.',
     });
   }
   out.push({
-    label: 'Infrastruktur mit Anschluss-Angaben',
+    kind: 'infrastructure',
     message: 'Verteiler, Multicores und ihre Anschlüsse liegen im Cable-Planer, nicht in '
       + 'diesem Plan. Eine leere Rubrik hier sähe aus, als wäre nichts nötig.',
   });
