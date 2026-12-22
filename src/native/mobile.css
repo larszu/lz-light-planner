@@ -17,6 +17,20 @@ html.lzl-ios #root {
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
+/* GEMESSEN am 2026-12-22 im Simulator (iPhone 18 Pro, 402x874): `.app` steht
+   auf `height: 100vh`, und `100vh` ist die VOLLE Hoehe — also auch der
+   Streifen, den die Polsterung oben gerade freigeraeumt hat. Die ganze
+   Anwendung rutschte dadurch um 59 px nach unten, und die 24 px hohe
+   Statuszeile lag unter dem Homebalken. Sichtbar war davon nichts: die
+   Leiste war nicht abgeschnitten, sie war ausserhalb des Bildes.
+
+   Darum: das Kind von `#root` nimmt die Hoehe des GEPOLSTERTEN Rahmens.
+   `> *` statt `.app`, weil die Regel dann auch fuer einen zweiten Einstieg
+   gilt, den jemand spaeter anlegt — und nicht erst auffaellt, wenn wieder
+   eine Fusszeile fehlt. */
+html.lzl-ios #root > * {
+  height: 100%;
+}
 
 /* ── Kein Gummiband, keine Lupe ───────────────────────────────────────────
    Die App ist kein Dokument: Zieht jemand den Plan ueber den Rand hinaus und
@@ -65,18 +79,19 @@ html.lzl-ios .lp-list {
   }
 }
 
-/* ── Kopfzeile auf dem Telefon ────────────────────────────────────────────
-   Auf 390 px passen die Menues der Kopfzeile nicht nebeneinander. Sie wird
-   waagerecht scrollbar statt abgeschnitten. */
-html.lzl-ios[data-idiom='phone'] .topbar {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-html.lzl-ios[data-idiom='phone'] .topbar::-webkit-scrollbar {
-  display: none;
-}
-html.lzl-ios[data-idiom='phone'] .topbar-left > *,
-html.lzl-ios[data-idiom='phone'] .topbar-right > * {
-  flex: none;
-}
+/* ── Die Kopfzeile steht hier bewusst NICHT ───────────────────────────────
+   Sie gibt schon unter 820 px nach (App.css, B-77): eine Reihe statt drei
+   Spalten, die Menuetitel rollen waagerecht.
+
+   Hier stand zuerst eine eigene Fassung davon, und die hat genau den Defekt
+   wieder aufgemacht, gegen den B-77 geschrieben wurde. `flex: none` auf
+   `.topbar-left > *` schlaegt mit drei Klassen die Regel aus dem
+   Media-Query — die Menueleiste hoerte auf zu schrumpfen, wuchs aus ihrer
+   Spalte heraus und lag wieder unter dem Modus-Schalter. Im Simulator
+   gemessen (iPhone 18 Pro, 402 px, 2026-12-22): `.topbar-left` 129 px,
+   `.tb-menubar` darin 229 px, „View" und „Hilfe" unter dem Schalter.
+
+   Lehre fuer diese Datei: Was an der Breite haengt, gehoert in die
+   Breiten-Abfrage in App.css — im Browser auf demselben Telefon ist es
+   derselbe Defekt. Hier steht nur, was WKWebView eigen ist.
+*/
