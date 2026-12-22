@@ -49,6 +49,7 @@ import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
 import Icon from './Icon';
 import type { IconName } from './Icon';
 import { useTranslation, format } from '../i18n';
+import { downloadBlob } from '../utils/fileSave';
 
 interface Props {
   fixtures: PlacedFixture[];
@@ -231,10 +232,7 @@ const gelSwatch = (type: string): string =>
     : (type === 'frost' || type === 'diffusion') ? '#e8ecf2' : '#9aa7b6';
 
 function triggerDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  void downloadBlob(blob, filename);
 }
 /** Fertiges CSV als Datei anbieten. Die BOM haengt an der DATEI, nicht am Dokument. */
 function downloadCsv(filename: string, csv: string) {

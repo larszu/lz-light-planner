@@ -1,0 +1,13 @@
+{
+  "appId": "de.zumpelars.lightplanner",
+  "appName": "LZ Light Planner",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#132040",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "backgroundColor": "#132040"
+  }
+}
