@@ -82,6 +82,11 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
 
+### 📷 Light meter at the subject
+- Select a person to read the light at the face like with a hand-held meter: lux and foot-candles per fixture, sun and total, and the strongest fixture against all others
+- Enter aperture, ISO, shutter and ND for a camera view and the reading also shows how many stops that camera is over or under
+- Fixtures count in a straight line: walls and flags do not block them here, and reflections are not included
+
 ### 🎚️ A fixture & gel library
 - Source Fours, PARs, Fresnels, LED panels and a few moving heads
 - Current Elation LED range built in — KL Fresnel 8 FC, KL Panel, KL Profile FC, KL PAR FC, Fuze, …
