@@ -178,6 +178,7 @@ function untouchedAreas(mine: ProjectData, theirs: ProjectData, t: Translate): s
   if (da(mine.cameras, theirs.cameras)) out.push(t('merge.area.cameras', 'camera views'));
   if (da(mine.customFixtures, theirs.customFixtures)) out.push(t('merge.area.custom', 'custom fixture types'));
   if (da(mine.workNotes, theirs.workNotes)) out.push(t('merge.area.notes', 'work notes'));
+  if (da(mine.luxSeries, theirs.luxSeries)) out.push(t('merge.area.lux', 'lux acceptance'));
   if (da(mine.fixtureGroups, theirs.fixtureGroups)) out.push(t('merge.area.groups', 'groups'));
   if (mine.floorPlan || theirs.floorPlan) out.push(t('merge.area.floorPlan', 'floor plan'));
   return out;

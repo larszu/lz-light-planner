@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from '../i18n';
 import { planAblage, ziehtDateien } from '../avplan/floorplan';
-import type { PlacedFixture, Shape, Tool, ViewTransform, FloorPlan, Fixture, Person, StageElement, Truss, Wall, Ceiling, Layers, CameraView } from '../types';
+import type { PlacedFixture, Shape, Tool, ViewTransform, FloorPlan, Fixture, Person, StageElement, Truss, Wall, Ceiling, Layers, CameraView, LuxSeries } from '../types';
 import type { PlanMode } from '../App';
 import { computeHeatMap, luxToColor, luxToColorTarget, totalLux, effectiveFieldAngleDeg, precomputeSurfaceSamples } from '../core/lightCalc';
 import { sampleWall, isCurved, wallControl, wallMidHandle, curveControlForMid, distToWall, pointInPolygon, wallSegments, normalizedWindows, pointAtRun } from '../core/geometry';
@@ -47,6 +47,9 @@ interface Props {
   onAddStagePolygon: (points: { x: number; y: number }[]) => void;
   cameras: CameraView[];
   onAddCamera: (x: number, y: number) => void;
+  /** Messpunkte der Lux-Abnahme; sichtbar mit der Heatmap und beim Setzen. */
+  luxSeries?: LuxSeries[];
+  onAddLuxPoint?: (x: number, y: number) => void;
   onMoveCamera: (id: string, x: number, y: number) => void;
   onMoveCameraAim: (id: string, aimX: number, aimY: number) => void;
   onAddTruss: (x1: number, y1: number, x2: number, y2: number) => void;
@@ -114,6 +117,8 @@ const PlanCanvas: React.FC<Props> = ({
   onAddStagePolygon,
   cameras,
   onAddCamera,
+  luxSeries,
+  onAddLuxPoint,
   onMoveCamera,
   onMoveCameraAim,
   onAddTruss,
@@ -949,6 +954,28 @@ const PlanCanvas: React.FC<Props> = ({
       }
     }
 
+    // Messpunkte der Lux-Abnahme. Sie gehoeren zur Heatmap: dieselbe Stelle,
+    // einmal gerechnet und einmal gemessen.
+    if (luxSeries && (showHeatMap || activeTool === 'luxpoint')) {
+      for (const p of luxSeries.flatMap((r) => r.points)) {
+        const r = 6 / v.scale;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = F.bg; ctx.fill();
+        ctx.strokeStyle = F.sel; ctx.lineWidth = 2 / v.scale; ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.5 / v.scale, 0, Math.PI * 2); ctx.fillStyle = F.sel; ctx.fill();
+        if (p.facing !== undefined) {
+          const a = (p.facing * Math.PI) / 180;
+          ctx.beginPath(); ctx.moveTo(p.x + r * Math.cos(a), p.y + r * Math.sin(a));
+          ctx.lineTo(p.x + 2.4 * r * Math.cos(a), p.y + 2.4 * r * Math.sin(a)); ctx.stroke();
+        }
+        ctx.fillStyle = F.labelStrong;
+        ctx.font = `${11 / v.scale}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(p.name, p.x, p.y - 10 / v.scale);
+        ctx.textAlign = 'start';
+      }
+    }
+
     // Active measure line
     if (dragRef.current?.type === 'draw-measure' && measureEndRef.current) {
       const d = dragRef.current;
@@ -1095,7 +1122,7 @@ const PlanCanvas: React.FC<Props> = ({
     ctx.fillStyle = F.rulerText;
     ctx.font = '11px monospace';
     ctx.fillText(`1m = ${v.scale.toFixed(0)}px | Zoom: ${((v.scale / 40) * 100).toFixed(0)}%`, RULER_SIZE + 10, h - 10);
-  }, [t, fixtures, shapes, persons, stageElements, trusses, walls, ceilings, floorPlan, layers, cameras, selectedIds, showHeatMap, heatMapScale, heatMapTarget, showFocusNotes, planMode, activeTool, screenToWorld, drawRulers, onViewChange]);
+  }, [t, fixtures, shapes, persons, stageElements, trusses, walls, ceilings, floorPlan, layers, cameras, luxSeries, selectedIds, showHeatMap, heatMapScale, heatMapTarget, showFocusNotes, planMode, activeTool, screenToWorld, drawRulers, onViewChange]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1255,6 +1282,7 @@ const PlanCanvas: React.FC<Props> = ({
     if (fixtureToPlace) { onPlaceFixture(fixtureToPlace, snap(wx), snap(wy)); return; }
     if (activeTool === 'person') { onAddPerson(snap(wx), snap(wy)); return; }
     if (activeTool === 'camera') { onAddCamera(snap(wx), snap(wy)); return; }
+    if (activeTool === 'luxpoint') { onAddLuxPoint?.(Math.round(wx * 100) / 100, Math.round(wy * 100) / 100); return; }
     if (activeTool === 'stage') {
       // Drag to size a podest/stage frame (a tiny click falls back to 1×1).
       measureEndRef.current = { x: snap(wx), y: snap(wy) };

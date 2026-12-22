@@ -81,6 +81,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Switch on a target value to colour the floor by under / on / over
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
+- **Lux acceptance** (*Tools → Lux acceptance…*): set measuring points in the plan or at a person's face, take the planned value as the target, enter what the meter reads on site. Difference and deviation are held against a tolerance per series; readings are never overwritten, and those taken before the light in the plan changed are marked as an earlier plan. CSV export. On the floor the planned value is the heatmap's; at any other height or direction it counts direct light only and says so
 
 ### 📷 Light meter at the subject
 - Select a person to read the light at the face like with a hand-held meter: lux and foot-candles per fixture, sun and total, and the strongest fixture against all others

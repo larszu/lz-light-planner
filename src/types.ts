@@ -583,6 +583,47 @@ export interface WorkNote {
   target: WorkNoteTarget;
 }
 
+// ── Lux-Abnahme (#195) ──
+/** Eine Messung vor Ort. Sie wird nie ueberschrieben. */
+export interface LuxReading {
+  id: string;
+  /** ISO-Zeitpunkt der Eingabe. */
+  at: string;
+  lux: number;
+  /** Sollwert, der bei dieser Messung galt. */
+  target?: number;
+  /** Lichtstand des Plans bei dieser Messung (`lightKey`). */
+  plan: string;
+}
+
+export interface LuxPoint {
+  id: string;
+  name: string;
+  x: number;          // plan position (m)
+  y: number;
+  z: number;          // height of the sensor above the floor (m)
+  /** Blickrichtung des Messkopfs in Grad im Plan (0 = +X). Fehlt sie, zeigt er nach oben. */
+  facing?: number;
+  /** Sollwert in Lux; fehlt, solange keiner festgelegt ist. */
+  target?: number;
+  /** Woher der Sollwert kommt; fehlt bei einem von Hand eingetragenen. */
+  targetBasis?: 'heatmap' | 'direct';
+  /** Lichtstand, aus dem der Sollwert gerechnet wurde. */
+  targetPlan?: string;
+  readings: LuxReading[];
+}
+
+/** Eine Messreihe: Punkte in einer Lichtszene mit gemeinsamer Toleranz. */
+export interface LuxSeries {
+  id: string;
+  name: string;
+  /** Fehlt sie, gilt das gerade eingestellte Licht. */
+  sceneId?: string;
+  /** Erlaubte Abweichung in Prozent, in beide Richtungen. */
+  tolerance: number;
+  points: LuxPoint[];
+}
+
 // ── Truss / hanging position (rigging) ──
 export interface Truss {
   id: string;
@@ -606,7 +647,7 @@ export interface Truss {
  * gespiegelten Grund — es schiebt auch dann, wenn der Finger auf einem
  * Objekt landet.
  */
-export type Tool = 'select' | 'pan' | 'marquee' | 'rect' | 'line' | 'measure' | 'person' | 'stage' | 'stagepoly' | 'truss' | 'wall' | 'camera';
+export type Tool = 'select' | 'pan' | 'marquee' | 'rect' | 'line' | 'measure' | 'person' | 'stage' | 'stagepoly' | 'truss' | 'wall' | 'camera' | 'luxpoint';
 export type ViewMode = '2d' | '3d';
 
 export interface ViewTransform {
@@ -715,6 +756,8 @@ export interface ProjectData {
    * sauber, und ein leeres Feld in jeder Datei waere Ballast.
    */
   workNotes?: WorkNote[];
+  /** Lux-Abnahme vor Ort (#195). */
+  luxSeries?: LuxSeries[];
   shapes: Shape[];
   persons: Person[];
   stageElements: StageElement[];
