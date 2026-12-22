@@ -29,6 +29,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture, Truss, FixtureCategory } from '../types';
 import { footprint } from './patch';
 import { rigCheck, type IssueBasis, type IssueSeverity, type RigIssue } from './rigCheck';
@@ -64,22 +65,24 @@ export type PreflightVerdict =
   /** Nichts gefunden, und die Zahlen stehen auf eigenen Beinen. */
   | 'ready';
 
-export const VERDICT_LABEL: Readonly<Record<PreflightVerdict, string>> = {
-  blocked: 'So nicht — mindestens ein Fehler',
-  unknown: 'Nicht beurteilbar — es fehlen Angaben, auf denen die Zahlen beruhen',
-  check: 'Durchsehen — Hinweise vorhanden',
-  ready: 'Bereit',
+export const verdictLabel = (v: PreflightVerdict, t: Translate = sourceText): string => {
+  switch (v) {
+    case 'blocked': return t('sch.check.blocked', 'Not like this — at least one error');
+    case 'unknown': return t('sch.check.unknown', 'Cannot be judged — figures are missing');
+    case 'check': return t('sch.check.check', 'Look through');
+    case 'ready': return t('sch.check.ready', 'Ready');
+  }
 };
 
-export const BASIS_LABEL: Readonly<Record<IssueBasis, string>> = {
-  measured: 'eingetragen',
-  assumed: 'angenommen',
-};
+export const issueBasisLabel = (b: IssueBasis, t: Translate = sourceText): string =>
+  (b === 'measured' ? t('sch.check.measured', 'entered') : t('sch.check.assumed', 'assumed'));
 
-export const SEVERITY_LABEL: Readonly<Record<IssueSeverity, string>> = {
-  error: 'Fehler',
-  warning: 'Warnung',
-  info: 'Hinweis',
+export const severityLabel = (s: IssueSeverity, t: Translate = sourceText): string => {
+  switch (s) {
+    case 'error': return t('sch.check.sevError', 'Error');
+    case 'warning': return t('sch.check.sevWarning', 'Warning');
+    case 'info': return t('sch.check.sevInfo', 'Note');
+  }
 };
 
 export interface PreflightReport {
@@ -106,6 +109,7 @@ export function semanticIssues(
    * eine unmoegliche Art-Net-Port-Address ist.
    */
   protocol: DmxProtocol = DEFAULT_PROTOCOL,
+  t: Translate = sourceText,
 ): RigIssue[] {
   const out: RigIssue[] = [];
   if (fixtures.length === 0) return out;
@@ -120,8 +124,7 @@ export function semanticIssues(
     out.push({
       severity: 'error',
       message:
-        `${amDimmer.length} elektronische(s) Gerät(e) ohne DMX-Fußabdruck – als Dimmerlast gepatcht. ` +
-        'Ein Moving Head oder LED-Panel am Phasenanschnitt zieht nicht an oder nimmt Schaden.',
+        format(t('rig.onDimmer', '{n} electronic device(s) without a DMX footprint – patched as a dimmer load. A moving head or LED panel on a phase-cut dimmer will not start or gets damaged.'), { n: amDimmer.length }),
       ids: amDimmer.map((f) => f.id),
     });
   }
@@ -134,7 +137,7 @@ export function semanticIssues(
   if (ohneKanal.length > 0) {
     out.push({
       severity: 'warning',
-      message: `${ohneKanal.length} Leuchte(n) ohne Kanalnummer – am Pult nicht aufrufbar`,
+      message: format(t('rig.noChannel', '{n} fixture(s) without a channel number – cannot be called up at the console'), { n: ohneKanal.length }),
       ids: ohneKanal.map((f) => f.id),
     });
   }
@@ -142,7 +145,7 @@ export function semanticIssues(
   if (ohneUnit.length > 0) {
     out.push({
       severity: 'info',
-      message: `${ohneUnit.length} Leuchte(n) ohne Unit-Nummer – auf der Traverse nicht eindeutig zu finden`,
+      message: format(t('rig.noUnit', '{n} fixture(s) without a unit number – hard to identify on the truss'), { n: ohneUnit.length }),
       ids: ohneUnit.map((f) => f.id),
     });
   }
@@ -153,7 +156,7 @@ export function semanticIssues(
   const unmoeglich = new Map<number, string[]>();
   for (const f of fixtures) {
     if (f.universe === undefined) continue;
-    const r = universeReading(f.universe, protocol);
+    const r = universeReading(f.universe, protocol, t);
     if (!r.problem) continue;
     const liste = unmoeglich.get(f.universe) ?? [];
     liste.push(f.id);
@@ -162,8 +165,7 @@ export function semanticIssues(
   for (const [wert, ids] of [...unmoeglich].sort((a, b) => a[0] - b[0])) {
     out.push({
       severity: 'error',
-      message: `Universe ${wert} gibt es in ${PROTOCOL_LABEL[protocol]} nicht: `
-        + `${universeReading(wert, protocol).problem}`,
+      message: format(t('rig.universeImpossible', 'Universe {n} does not exist in {protocol}: {why}'), { n: wert, protocol: PROTOCOL_LABEL[protocol], why: universeReading(wert, protocol, t).problem ?? '' }),
       ids,
     });
   }
@@ -180,8 +182,7 @@ export function semanticIssues(
   if (auseinander.length > 0) {
     out.push({
       severity: 'info',
-      message: `Universe ${auseinander.join(', ')}: ab 16 lesen Art-Net und sACN verschieden `
-        + '— am Art-Net-Node stimmen Net und Sub-Net dort nicht mehr mit 0.',
+      message: format(t('rig.universeDiverge', 'Universe {list}: from 16 on Art-Net and sACN read differently — at the Art-Net node, Net and Sub-Net are no longer 0 there.'), { list: auseinander.join(', ') }),
       ids: fixtures
         .filter((f) => f.universe !== undefined && auseinander.includes(f.universe))
         .map((f) => f.id),
@@ -210,10 +211,11 @@ export function preflight(
    * Phase als frei, die in Wahrheit die schwerste ist.
    */
   template: PhaseTemplate = DEFAULT_TEMPLATE,
+  t: Translate = sourceText,
 ): PreflightReport {
   const issues = [
-    ...rigCheck([...fixtures], [...trusses], template),
-    ...semanticIssues(fixtures, protocol),
+    ...rigCheck([...fixtures], [...trusses], template, t),
+    ...semanticIssues(fixtures, protocol, t),
   ];
   const rank: Record<IssueSeverity, number> = { error: 0, warning: 1, info: 2 };
   issues.sort((a, b) => rank[a.severity] - rank[b.severity]);
@@ -231,7 +233,8 @@ export function preflight(
   return { issues, verdict, assumed, counts };
 }
 
-export const PREFLIGHT_HEADERS = ['Schwere', 'Grundlage', 'Befund', 'Betroffen'] as const;
+export const preflightHeaders = (t: Translate = sourceText): string[] =>
+  [t('doc.severity', 'Severity'), t('doc.basis', 'Basis'), t('doc.finding', 'Finding'), t('doc.affected', 'Affected')];
 
 /** Was in der Spalte steht, wo kein Gerät betroffen ist. */
 export const NO_TARGET = '—';
@@ -245,12 +248,13 @@ export const NO_TARGET = '—';
  */
 export function preflightTable(
   report: PreflightReport,
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   return {
-    header: [...PREFLIGHT_HEADERS],
+    header: preflightHeaders(t),
     rows: report.issues.map((i) => [
-      SEVERITY_LABEL[i.severity],
-      BASIS_LABEL[i.basis ?? 'measured'],
+      severityLabel(i.severity, t),
+      issueBasisLabel(i.basis ?? 'measured', t),
       i.message,
       i.ids?.length ? String(i.ids.length) : NO_TARGET,
     ]),

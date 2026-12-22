@@ -148,6 +148,8 @@ function serializeFloorPlan(fp: PlanImStand): Omit<FloorPlan, 'image'> {
 
 const App: React.FC = () => {
   const { t } = useTranslation();
+  // Name, solange das Projekt keinen hat — in Dateinamen und auf dem Blatt.
+  const planName = t('plot.title', 'Light plan');
   const [fixtures, setFixtures] = useState<PlacedFixture[]>([]);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [persons, setPersons] = useState<Person[]>([]);
@@ -355,7 +357,7 @@ const App: React.FC = () => {
   // Move `count` steps in one direction (jump-to in the history timeline). The
   // intermediate states are moved onto the opposite stack so redo/undo stays
   // consistent. count = 1 is a normal single undo/redo.
-  const logPrefixRef = useRef<string | null>(null);
+  const logPrefixRef = useRef<'undo' | 'redo' | null>(null);
   const restoreMany = useCallback((dir: 'undo' | 'redo', count: number) => {
     const from = dir === 'undo' ? historyRef.current : futureRef.current;
     const to = dir === 'undo' ? futureRef.current : historyRef.current;
@@ -363,7 +365,7 @@ const App: React.FC = () => {
     if (n <= 0) return;
     to.push({ ...stateRef.current });
     for (let i = 0; i < n - 1; i++) to.push(from.pop()!);
-    logPrefixRef.current = dir === 'undo' ? '↶ Rückgängig' : '↷ Wiederholt';
+    logPrefixRef.current = dir;
     restoreSnapshot(from.pop()!);
   }, [restoreSnapshot]);
 
@@ -381,11 +383,14 @@ const App: React.FC = () => {
   const suppressLogRef = useRef(true); // skip the initial mount + loads
   useEffect(() => {
     if (suppressLogRef.current) { suppressLogRef.current = false; prevDocRef.current = stateRef.current; return; }
-    const prefix = logPrefixRef.current; logPrefixRef.current = null;
-    const base = summarizeChange(prevDocRef.current, stateRef.current);
+    const dir = logPrefixRef.current; logPrefixRef.current = null;
+    const base = summarizeChange(prevDocRef.current, stateRef.current, t);
     prevDocRef.current = stateRef.current;
-    if (base === 'Geändert' && !prefix) return; // no detectable change
-    const label = prefix ? `${prefix}: ${base}` : base;
+    if (base === null && !dir) return; // no detectable change
+    const text = base ?? t('dlg.chg.changed', 'Changed');
+    const label = dir === 'undo' ? format(t('dlg.chg.undone', '↶ Undone: {what}'), { what: text })
+      : dir === 'redo' ? format(t('dlg.chg.redone', '↷ Redone: {what}'), { what: text })
+      : text;
     setActivityLog((log) => {
       const last = log[log.length - 1];
       if (last && last.label === label && Date.now() - last.time < 1500) {
@@ -394,7 +399,7 @@ const App: React.FC = () => {
       const next = [...log, { time: Date.now(), label }];
       return next.length > 200 ? next.slice(next.length - 200) : next;
     });
-  }, [fixtures, persons, stageElements, shapes, fixtureGroups, trusses, walls, ceilings]);
+  }, [fixtures, persons, stageElements, shapes, fixtureGroups, trusses, walls, ceilings, t]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -645,12 +650,12 @@ const App: React.FC = () => {
     pushHistory();
     const ceiling: Ceiling = {
       id: uid('ceil'), points: hull, height: Math.round(h * 10) / 10,
-      reflectance: 0.6, color: '#d8d4c8', label: 'Decke',
+      reflectance: 0.6, color: '#d8d4c8', label: t('diff.c.ceiling', 'Ceiling'),
     };
     // Replace any existing auto-ceiling rather than stacking duplicates.
     setCeilings([ceiling]);
     setSelectedIds(new Set([ceiling.id]));
-  }, [walls, pushHistory]);
+  }, [walls, pushHistory, t]);
 
   // ── Delete any element ──
   const handleDelete = useCallback((id: string) => {
@@ -743,9 +748,9 @@ const App: React.FC = () => {
     const selFixtureIds = fixtures.filter((f) => selectedIds.has(f.id)).map((f) => f.id);
     if (selFixtureIds.length < 2) return;
     pushHistory();
-    const group: FixtureGroup = { id: uid('grp'), label: `Gruppe ${fixtureGroups.length + 1}`, fixtureIds: selFixtureIds };
+    const group: FixtureGroup = { id: uid('grp'), label: format(t('app.newGroup', 'Group {n}'), { n: fixtureGroups.length + 1 }), fixtureIds: selFixtureIds };
     setFixtureGroups((prev) => [...prev, group]);
-  }, [fixtures, selectedIds, fixtureGroups.length]);
+  }, [fixtures, selectedIds, fixtureGroups.length, pushHistory, t]);
 
   /**
    * BEDARF 139 — eine Gruppe bekommt einen Namen.
@@ -926,19 +931,19 @@ const App: React.FC = () => {
         : {}),
     };
     try {
-      saveProjectToStorage(projectId, meta, data);
+      saveProjectToStorage(projectId, meta, data, t);
       setProjectMeta(meta);
       setProjectDialogMode(null);
     } catch (err) {
       window.alert(`${t('app.saveFailed', 'Could not save the project:')}\n${err instanceof Error ? err.message : err}`);
     }
-  }, [fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, projectId]);
+  }, [fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, projectId, t]);
 
   const handleLoadProject = useCallback((data: ProjectData, keepId?: string) => {
     historyRef.current = [];
     futureRef.current = [];
     suppressLogRef.current = true;       // don't log the bulk state swap
-    setActivityLog([{ time: Date.now(), label: `Projekt geladen: ${data.meta?.name ?? ''}`.trim() }]);
+    setActivityLog([{ time: Date.now(), label: format(t('app.loaded', 'Project loaded: {name}'), { name: data.meta?.name ?? '' }).trim() }]);
     // ADR-005 — was die Datei an fremden Domaenen mitbringt, kommt zurueck in
     // den Ref, damit der naechste .avplan-Export sie wieder mitgibt. Eine Datei
     // ohne sie setzt zurueck: sonst leckten die Domaenen des zuletzt geoeffneten
@@ -990,7 +995,7 @@ const App: React.FC = () => {
     setProjectId(keepId ?? 'proj-' + Date.now());
     setSelectedIds(new Set());
     setProjectDialogMode(null);
-  }, [ladeHallenplan]);
+  }, [ladeHallenplan, t]);
 
   // ── Venue-Austausch: exportiert den geteilten Raum (Wände, Bühne, Personen,
   // Floor-Plan) als neutrale .venue.json, die auch der MultiCam-Planner liest.
@@ -1043,7 +1048,7 @@ const App: React.FC = () => {
       app: 'light-planner', appVersion: APP_VERSION, exportedAt: now, venue,
       domains: {
         lighting: {
-          meta: projectMeta ?? { name: 'Lichtplan', author: '', version: '1.0', createdAt: now, updatedAt: now },
+          meta: projectMeta ?? { name: planName, author: '', version: '1.0', createdAt: now, updatedAt: now },
           // BEDARF 147 — auch hier: die .avplan traegt die Lesart mit, sonst
           // verliert der Weg ueber die Suite genau die Angabe, die den
           // Patch-Fehler verhindert.
@@ -1063,16 +1068,16 @@ const App: React.FC = () => {
         cabling: preservedDomainsRef.current.cabling,
       },
     });
-    const safe = (projectMeta?.name || 'projekt').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const safe = (projectMeta?.name || t('sch.file.plan', 'light-plan')).replace(/[^a-zA-Z0-9_-]+/g, '_');
     await host.saveProjectFile(JSON.stringify(avplan, null, 2), `${safe}.avplan`);
-  }, [floorPlan, persons, walls, stageElements, projectMeta, host, fixtures, shapes, customFixtures, fixtureGroups, trusses, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun]);
+  }, [floorPlan, persons, walls, stageElements, projectMeta, host, fixtures, shapes, customFixtures, fixtureGroups, trusses, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, planName, t]);
 
   const handleImportAvplan = useCallback(async () => {
     const res = await host.openProjectFile();
     if (!res) return;
     let avplan: AvPlan;
     try {
-      avplan = parseAvPlan(res.text);
+      avplan = parseAvPlan(res.text, t);
     } catch (e) {
       window.alert(format(t('import.avplanFailed', 'Importing the .avplan file failed: {reason}'), { reason: e instanceof Error ? e.message : String(e) }));
       return;
@@ -1088,12 +1093,12 @@ const App: React.FC = () => {
       fixtures: fixtures.length, trusses: trusses.length, scenes: scenes.length,
       walls: walls.length, stageElements: stageElements.length, shapes: shapes.length,
       ceilings: ceilings.length, persons: persons.length, hasFloorPlan: !!floorPlan,
-    });
+    }, t);
     if (warnung && !window.confirm(warnung)) return;
     const now = new Date().toISOString();
     const lighting = avplan.domains.lighting as ProjectData | undefined;
     const base: ProjectData = lighting ?? {
-      meta: { name: avplan.venue.name || 'Projekt', author: '', version: '1.0', createdAt: now, updatedAt: now },
+      meta: { name: avplan.venue.name || planName, author: '', version: '1.0', createdAt: now, updatedAt: now },
       fixtures: [], shapes: [], persons: [], stageElements: [], customFixtures,
       fixtureGroups: [], trusses: [], walls: [], ceilings: [], scenes: [],
       cameras: [], layers: DEFAULT_LAYERS, floor: DEFAULT_FLOOR, sun: defaultSunSettings(),
@@ -1120,14 +1125,14 @@ const App: React.FC = () => {
     // Read-only Kameras zum Einsehen im 2D-Plan.
     setForeignCameras(foreignCamerasFrom(avplan.domains.cameras));
   }, [host, handleLoadProject, customFixtures, fixtures, trusses, scenes, walls,
-      stageElements, shapes, ceilings, persons, floorPlan]);
+      stageElements, shapes, ceilings, persons, floorPlan, planName, t]);
 
   const handleImportVenue = useCallback(async () => {
     const res = await host.openProjectFile();
     if (!res) return;
     let ex;
     try {
-      ex = parseVenueExchange(res.text);
+      ex = parseVenueExchange(res.text, t);
     } catch (e) {
       window.alert(format(t('import.venueFailed', 'Importing the venue file failed: {reason}'), { reason: e instanceof Error ? e.message : String(e) }));
       return;
@@ -1143,7 +1148,7 @@ const App: React.FC = () => {
     setWalls(r.walls);
     setStageElements(r.stageElements);
     ladeHallenplan(r.floorPlan);
-  }, [host, pushHistory, walls, stageElements, ladeHallenplan]);
+  }, [host, pushHistory, walls, stageElements, ladeHallenplan, t]);
 
   // ── New / empty project ──
   // Clears the scene (keeping the user's custom-fixture library) so you can
@@ -1154,12 +1159,12 @@ const App: React.FC = () => {
     if (hasContent && !window.confirm(t('app.newConfirm', 'Start a new project? Unsaved changes to the current project will be lost.'))) return;
     const now = new Date().toISOString();
     handleLoadProject({
-      meta: { name: 'Neues Projekt', author: '', version: '1.0', createdAt: now, updatedAt: now },
+      meta: { name: t('app.newProject', 'New project'), author: '', version: '1.0', createdAt: now, updatedAt: now },
       fixtures: [], shapes: [], persons: [], stageElements: [],
       customFixtures, fixtureGroups: [], trusses: [], walls: [], ceilings: [],
       scenes: [], cameras: [], layers: DEFAULT_LAYERS, floor: DEFAULT_FLOOR, floorPlan: undefined,
     });
-  }, [fixtures, persons, stageElements, trusses, walls, ceilings, shapes, floorPlan, customFixtures, handleLoadProject]);
+  }, [fixtures, persons, stageElements, trusses, walls, ceilings, shapes, floorPlan, customFixtures, handleLoadProject, t]);
 
   useEffect(() => {
     const onNewKey = (e: KeyboardEvent) => {
@@ -1206,7 +1211,7 @@ const App: React.FC = () => {
       .catch((err) => {
         window.alert(`${t('app.floorPlanFailed', 'Could not load the floor plan:')}\n${planFehlerText(err, t)}`);
       });
-  }, []);
+  }, [t]);
 
   // Drag & Drop auf den Plan: Dateien, die kein Grundriss sein koennen,
   // werden genannt statt still verworfen — sonst sieht es aus, als habe die
@@ -1367,7 +1372,7 @@ const App: React.FC = () => {
   }, [handleCopy, handlePaste, handleDuplicate, handleNudge, selectedIds, snapStep, viewMode]);
 
   const handleExport = useCallback(async (format: 'png' | 'jpg' | 'pdf' = 'png') => {
-    const projName = projectMeta?.name || 'Lichtplan';
+    const projName = projectMeta?.name || planName;
     const viewLabel = viewMode === '3d' ? '3D' : '2D';
     const num = exportCounterRef.current++;
     const base = `${projName} ${viewLabel} ${String(num).padStart(3, '0')}`;
@@ -1392,7 +1397,7 @@ const App: React.FC = () => {
           canvasHeight: composite.height,
           heatMapScale,
           heatMapTarget,
-        });
+        }, t);
         canvas = composite;
       }
     }
@@ -1410,7 +1415,7 @@ const App: React.FC = () => {
         await host.exportFile(blob, `${base}.${format}`, accept);
       }
     }
-  }, [viewMode, projectMeta, showHeatMap, heatMapScale, heatMapTarget, host]);
+  }, [viewMode, projectMeta, showHeatMap, heatMapScale, heatMapTarget, host, t, planName]);
 
   // The 2D plan's current draw scale (backing px per metre), reported by
   // PlanCanvas — used to size an accurate scale bar in the printed plot.
@@ -1442,7 +1447,7 @@ const App: React.FC = () => {
     // Versions-Schnappschuss, mit derselben Rechnung ueber dessen Inhalt.
     const stand = versionsFor(projectId)[0];
     const stamp = stampForStand({
-      project: projectTitle(projectMeta, 'Lichtplan'),
+      project: projectTitle(projectMeta, planName),
       current: planContentFingerprint({ fixtures, trusses, walls, persons, stageElements }),
       committed: stand
         ? {
@@ -1463,22 +1468,22 @@ const App: React.FC = () => {
     // Layout" — ein zweiter Titelblock daneben waere dort falsch.
     const out = wahl.titelblock
       ? composePlot(srcCanvas, planPxPerMeterRef.current, fixtures, {
-          projectName: projectTitle(projectMeta, 'Lichtplan'), author: projectMeta?.author, stamp,
-        })
+          projectName: projectTitle(projectMeta, planName), author: projectMeta?.author, stamp,
+        }, t)
       : srcCanvas;
-    const base = `${projectMeta?.name || 'Lichtplan'} Plan ${String(exportCounterRef.current++).padStart(3, '0')}`;
+    const base = `${projectMeta?.name || planName} Plan ${String(exportCounterRef.current++).padStart(3, '0')}`;
     const bytes = dataUrlToBytes(out.toDataURL('image/jpeg', 0.92));
     const layout = seitenLayout({
       bildBreitePx: out.width, bildHoehePx: out.height,
       papier: wahl.papier, ausrichtung: wahl.ausrichtung, randMm: wahl.randMm,
     });
     await host.exportFile(jpegToPdfBlob(bytes, out.width, out.height, layout), `${base}.pdf`, { 'application/pdf': ['.pdf'] });
-  }, [fixtures, trusses, walls, persons, stageElements, projectId, projectMeta, host]);
+  }, [fixtures, trusses, walls, persons, stageElements, projectId, projectMeta, host, t, planName]);
 
   // Current project document as a single object (used by version snapshots).
   const buildCurrentDoc = useCallback((): ProjectData => {
     const now = new Date().toISOString();
-    const meta: ProjectMeta = projectMeta ?? { name: 'Lichtplan', author: '', version: '1.0', createdAt: now, updatedAt: now };
+    const meta: ProjectMeta = projectMeta ?? { name: planName, author: '', version: '1.0', createdAt: now, updatedAt: now };
     return {
       // BEDARF 147 — der Versions-Schnappschuss haelt die Lesart fest. Ohne
       // sie laese ein zurueckgeholter Stand seine Universes anders als der,
@@ -1504,12 +1509,12 @@ const App: React.FC = () => {
         ? { personForeign: preservedPersonsRef.current }
         : {}),
     };
-  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan]);
+  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, planName]);
 
   // ── Project save/load to a real file (the host decides where) ──
   const handleSaveToFile = useCallback(async () => {
     const now = new Date().toISOString();
-    const meta: ProjectMeta = projectMeta ?? { name: 'Lichtplan', author: '', version: '1.0', createdAt: now, updatedAt: now };
+    const meta: ProjectMeta = projectMeta ?? { name: planName, author: '', version: '1.0', createdAt: now, updatedAt: now };
     const data: ProjectData = {
       meta: { ...meta, updatedAt: now },
       // BEDARF 147 — dito im Dateipfad.
@@ -1530,29 +1535,29 @@ const App: React.FC = () => {
         ? { personForeign: preservedPersonsRef.current }
         : {}),
     };
-    const safe = (meta.name || 'Lichtplan').replace(/[^\w.\-]+/g, '_');
+    const safe = (meta.name || planName).replace(/[^\w.\-]+/g, '_');
     const saved = await host.saveProjectFile(JSON.stringify(data, null, 2), `${safe}.lightplan.json`);
     // Hat der Hauptprozess die Nummer aus `.lzm-projekt.json` in die Datei geschrieben, traegt sie auch der Plan.
     if (saved && saved.projectNumber && !meta.projectNumber?.trim()) setProjectMeta({ ...meta, projectNumber: saved.projectNumber });
-  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, host]);
+  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, host, planName]);
 
   const handleLoadFromFile = useCallback(async () => {
     const res = await host.openProjectFile();
     if (!res) return;
     try {
       const raw = JSON.parse(res.text);
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Keine gültige Projektdatei.');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('app.badProject', 'Not a valid project file.'));
       // Nur EIGENE Schluessel: `'constructor' in raw` ist fuer jedes Objekt
       // wahr (Prototypkette) — damit scheiterte jede Projektdatei.
-      if (Object.prototype.hasOwnProperty.call(raw, '__proto__') || Object.prototype.hasOwnProperty.call(raw, 'constructor')) throw new Error('Ungültige Projektdatei (unerlaubte Schlüssel).');
-      if (!Array.isArray(raw.fixtures)) throw new Error('Keine gültige Projektdatei (fixtures fehlen).');
-      if (!raw.meta || typeof raw.meta.name !== 'string') throw new Error('Keine gültige Projektdatei (meta fehlt).');
+      if (Object.prototype.hasOwnProperty.call(raw, '__proto__') || Object.prototype.hasOwnProperty.call(raw, 'constructor')) throw new Error(t('app.badProjectKeys', 'Not a valid project file (keys that are not allowed).'));
+      if (!Array.isArray(raw.fixtures)) throw new Error(t('app.badProjectFixtures', 'Not a valid project file (fixtures missing).'));
+      if (!raw.meta || typeof raw.meta.name !== 'string') throw new Error(t('app.badProjectMeta', 'Not a valid project file (meta missing).'));
       const data = raw as ProjectData;
       handleLoadProject(data);
     } catch (err) {
       window.alert(`${t('app.openFailed', 'Could not load the project file:')}\n${err instanceof Error ? err.message : err}`);
     }
-  }, [handleLoadProject, host]);
+  }, [handleLoadProject, host, t]);
 
   const handleAddShape = useCallback((shape: Shape) => { pushHistory(); setShapes((prev) => [...prev, shape]); }, [pushHistory]);
   const handleMoveShape = useCallback((id: string, dx: number, dy: number) => {
@@ -1586,12 +1591,12 @@ const App: React.FC = () => {
     const states: Record<string, SceneFixtureState> = {};
     for (const f of fixtures) states[f.id] = captureLook(f);
     setScenes((prev) => {
-      const scene: Scene = { id: uid('scene'), name: `Szene ${prev.length + 1}`, states };
+      const scene: Scene = { id: uid('scene'), name: format(t('app.newScene', 'Scene {n}'), { n: prev.length + 1 }), states };
       setActiveSceneId(scene.id);
       return [...prev, scene];
     });
     preSceneRef.current = null;
-  }, [fixtures]);
+  }, [fixtures, t]);
 
   // Switch a scene on (apply its look) or, if it is already active, off again
   // (restore the look from just before it was switched on).
@@ -2128,9 +2133,10 @@ const App: React.FC = () => {
       {changesOpen && (() => {
         const states = [...historyRef.current, stateRef.current];
         const undoSteps = [];
-        for (let t = states.length - 1; t >= 1; t--) undoSteps.push({ count: states.length - t, label: summarizeChange(states[t - 1], states[t]) });
+        const schritt = (a: Snapshot, b: Snapshot) => summarizeChange(a, b, t) ?? t('dlg.chg.changed', 'Changed');
+        for (let i = states.length - 1; i >= 1; i--) undoSteps.push({ count: states.length - i, label: schritt(states[i - 1], states[i]) });
         const fut = futureRef.current; const redoSteps = []; let prev = stateRef.current;
-        for (let i = fut.length - 1, k = 1; i >= 0; i--, k++) { redoSteps.push({ count: k, label: summarizeChange(prev, fut[i]) }); prev = fut[i]; }
+        for (let i = fut.length - 1, k = 1; i >= 0; i--, k++) { redoSteps.push({ count: k, label: schritt(prev, fut[i]) }); prev = fut[i]; }
         return (
           <ChangesDialog
             log={activityLog}
@@ -2140,7 +2146,7 @@ const App: React.FC = () => {
             projectId={projectId}
             projectName={projectMeta?.name ?? ''}
             onJump={(dir, count) => restoreMany(dir, count)}
-            onSaveVersion={(lbl) => { try { saveVersion(projectId, lbl, buildCurrentDoc()); } catch (e) { window.alert(e instanceof Error ? e.message : String(e)); } }}
+            onSaveVersion={(lbl) => { try { saveVersion(projectId, lbl, buildCurrentDoc(), t); } catch (e) { window.alert(e instanceof Error ? e.message : String(e)); } }}
             onClose={() => setChangesOpen(false)}
           />
         );

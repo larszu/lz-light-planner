@@ -41,6 +41,7 @@
 //
 // REIN: keine Datei, kein Netz, keine Uhr, kein Zufall.
 // ───────────────────────────────────────────────────────────────────────────
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture, Truss } from '../types';
 import { nearestTrussId, footprint } from './patch';
 import {
@@ -50,10 +51,8 @@ import {
 /** Strom oder Daten. Mehr Arten kennt dieser Plan nicht. */
 export type RunKind = 'power' | 'data';
 
-export const KIND_LABEL: Readonly<Record<RunKind, string>> = {
-  power: 'Strom',
-  data: 'DMX',
-};
+export const runKindLabel = (kind: RunKind, t: Translate = sourceText): string =>
+  (kind === 'power' ? t('sch.cbl.power', 'Power') : 'DMX');
 
 /** Ein Ende: entweder die Quelle (Verteiler, Node) oder eine Leuchte. */
 export type EndKind = 'source' | 'fixture';
@@ -126,9 +125,9 @@ const abstand = (a: PlacedFixture, b: PlacedFixture): number =>
 /** Auf Zentimeter — feiner misst am Ladetag ohnehin niemand. */
 const rund = (m: number): number => Math.round(m * 100) / 100;
 
-const fixtureEnd = (f: PlacedFixture): RunEnd => ({
+const fixtureEnd = (f: PlacedFixture, t: Translate): RunEnd => ({
   kind: 'fixture',
-  label: f.channel != null ? `Kanal ${f.channel}` : (f.unitNumber?.trim() || f.fixture.name),
+  label: f.channel != null ? format(t('doc.channelN', 'Channel {n}'), { n: f.channel }) : (f.unitNumber?.trim() || f.fixture.name),
   fixtureId: f.id,
 });
 
@@ -144,9 +143,10 @@ export function cableRuns(
   fixtures: readonly PlacedFixture[],
   trusses: readonly Truss[] = [],
   template: PhaseTemplate = DEFAULT_TEMPLATE,
+  t: Translate = sourceText,
 ): CableRun[] {
   const kreise = circuitByFixture(distributionFor(fixtures, template));
-  const trussById = new Map(trusses.map((t) => [t.id, t]));
+  const trussById = new Map(trusses.map((x) => [x.id, x]));
 
   // Nach Traverse gruppieren. Was an keiner Traverse haengt — Stativ, Boden,
   // Ausleger — bekommt seine eigene Gruppe je Leuchte: dort gibt es keine
@@ -194,9 +194,9 @@ export function cableRuns(
           id: `p:${f.id}`,
           kind: 'power',
           from: weiter
-            ? fixtureEnd(letzteStrom!.f)
-            : { kind: 'source', label: `Verteiler ${stromKey}` },
-          to: fixtureEnd(f),
+            ? fixtureEnd(letzteStrom!.f, t)
+            : { kind: 'source', label: format(t('sch.cbl.distro', 'Distro {n}'), { n: stromKey ?? '' }) },
+          to: fixtureEnd(f, t),
           trussLabel: truss?.label ?? null,
           lengthM: weiter ? rund(abstand(letzteStrom!.f, f)) : null,
           connector: stecker,
@@ -210,9 +210,9 @@ export function cableRuns(
           id: `d:${f.id}`,
           kind: 'data',
           from: weiter
-            ? fixtureEnd(letzteDaten!.f)
-            : { kind: 'source', label: `Universe ${datenKey}` },
-          to: fixtureEnd(f),
+            ? fixtureEnd(letzteDaten!.f, t)
+            : { kind: 'source', label: format(t('doc.universeN', 'Universe {n}'), { n: datenKey }) },
+          to: fixtureEnd(f, t),
           trussLabel: truss?.label ?? null,
           lengthM: weiter ? rund(abstand(letzteDaten!.f, f)) : null,
           connector: footprint(f) > 0 ? 'DMX' : NOT_SET,
@@ -270,6 +270,7 @@ export interface CableGap {
 export function cableGaps(
   fixtures: readonly PlacedFixture[],
   runs: readonly CableRun[],
+  t: Translate = sourceText,
 ): CableGap[] {
   const mitStrom = new Set(runs.filter((r) => r.kind === 'power').map((r) => r.to.fixtureId));
   const mitDaten = new Set(runs.filter((r) => r.kind === 'data').map((r) => r.to.fixtureId));
@@ -280,7 +281,7 @@ export function cableGaps(
     out.push({
       kind: 'no-circuit',
       count: ohneKreis,
-      message: `${ohneKreis} Leuchte(n) ohne Kreis — für sie steht kein Stromweg auf der Liste.`,
+      message: format(t('sch.cbl.gap.circuit', '{n} fixture(s) without a circuit — the list holds no power run for them.'), { n: ohneKreis }),
     });
   }
   const ohneUniverse = fixtures.filter((f) => !mitDaten.has(f.id)).length;
@@ -288,13 +289,15 @@ export function cableGaps(
     out.push({
       kind: 'no-universe',
       count: ohneUniverse,
-      message: `${ohneUniverse} Leuchte(n) ohne Universe — für sie steht kein DMX-Weg auf der Liste.`,
+      message: format(t('sch.cbl.gap.universe', '{n} fixture(s) without a universe — the list holds no DMX run for them.'), { n: ohneUniverse }),
     });
   }
   return out;
 }
 
-export const CABLE_HEADERS = ['Art', 'Von', 'Nach', 'Traverse', 'm', 'Stecker'] as const;
+export const cableHeaders = (t: Translate = sourceText): string[] => [
+  t('doc.kind', 'Kind'), t('doc.from', 'From'), t('doc.to', 'To'), t('doc.truss', 'Truss'), 'm', t('doc.connector', 'Connector'),
+];
 
 /**
  * Die Kabelliste als Tabelle.
@@ -302,11 +305,11 @@ export const CABLE_HEADERS = ['Art', 'Von', 'Nach', 'Traverse', 'm', 'Stecker'] 
  * Die leere Laenge bleibt ein Strich und wird nicht zu einer Null. Eine Null
  * hiesse „null Meter"; gemeint ist „hier ist nichts zu rechnen".
  */
-export function cableTable(runs: readonly CableRun[]): { header: string[]; rows: string[][] } {
+export function cableTable(runs: readonly CableRun[], t: Translate = sourceText): { header: string[]; rows: string[][] } {
   return {
-    header: [...CABLE_HEADERS],
+    header: cableHeaders(t),
     rows: runs.map((r) => [
-      KIND_LABEL[r.kind],
+      runKindLabel(r.kind, t),
       r.from.label,
       r.to.label,
       r.trussLabel ?? NOT_SET,
