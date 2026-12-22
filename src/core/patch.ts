@@ -4,6 +4,7 @@
 // professional plots: number the rig in reading order, assign DMX addresses
 // respecting each fixture's footprint, and total up the electrical load.
 
+import { sourceText, type Translate } from './text';
 import type { DmxMode, Fixture, PlacedFixture, Truss } from '../types';
 import { gelLibrary } from './gelLibrary';
 
@@ -290,17 +291,17 @@ export interface TrussLoad {
 // it) and total the load. Fixtures not near any truss (floor stands, booms) are
 // reported separately.
 export function trussLoads(
-  fixtures: PlacedFixture[], trusses: Truss[], snap = 1.0,
+  fixtures: PlacedFixture[], trusses: Truss[], t: Translate = sourceText, snap = 1.0,
 ): { perTruss: TrussLoad[]; unassigned: { count: number; weightKg: number } } {
   const totals = new Map<string, { count: number; weight: number }>();
-  trusses.forEach((t) => totals.set(t.id, { count: 0, weight: 0 }));
+  trusses.forEach((tr) => totals.set(tr.id, { count: 0, weight: 0 }));
   let unCount = 0, unWeight = 0;
 
   for (const f of fixtures) {
     let bestId: string | null = null, bestD = Infinity;
-    for (const t of trusses) {
-      const d = distToSegment(f.x, f.y, t.x1, t.y1, t.x2, t.y2);
-      if (d < bestD) { bestD = d; bestId = t.id; }
+    for (const tr of trusses) {
+      const d = distToSegment(f.x, f.y, tr.x1, tr.y1, tr.x2, tr.y2);
+      if (d < bestD) { bestD = d; bestId = tr.id; }
     }
     const w = f.fixture.weight || 0;
     if (bestId && bestD <= snap) {
@@ -308,11 +309,11 @@ export function trussLoads(
     } else { unCount += 1; unWeight += w; }
   }
 
-  const perTruss = trusses.map((t) => {
-    const acc = totals.get(t.id)!;
-    const cap = t.capacity && t.capacity > 0 ? t.capacity : DEFAULT_TRUSS_CAPACITY;
+  const perTruss = trusses.map((tr) => {
+    const acc = totals.get(tr.id)!;
+    const cap = tr.capacity && tr.capacity > 0 ? tr.capacity : DEFAULT_TRUSS_CAPACITY;
     return {
-      id: t.id, label: t.label || 'Traverse', fixtureCount: acc.count, weightKg: acc.weight,
+      id: tr.id, label: tr.label || t('doc.truss', 'Truss'), fixtureCount: acc.count, weightKg: acc.weight,
       capacityKg: cap, utilization: cap > 0 ? acc.weight / cap : 0, overloaded: acc.weight > cap,
     };
   });

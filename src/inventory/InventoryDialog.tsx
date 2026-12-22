@@ -4,6 +4,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { useTranslation } from '../i18n';
+import type { Translate } from '../core/text';
 import { useInventoryStore, type InventoryItemInput } from './store';
 import { serializeInventory, parseInventory, resolveInventoryCode, unitLabel } from './portable';
 import type { InventorySnapshot } from './portable';
@@ -33,12 +34,12 @@ const zahl: React.CSSProperties = { ...cell, textAlign: 'right', fontVariantNume
  * `satisfies Record<VorschauSorte, string>`: kommt eine fünfte Sorte dazu, ist
  * das hier ein Typfehler und keine leere Zelle in der Vorschau.
  */
-const SORTEN_LABEL = {
-  items: 'Artikel',
-  nodes: 'Lagerorte / Cases',
-  sets: 'Sets',
-  units: 'Einheiten',
-} satisfies Record<VorschauSorte, string>;
+const sortenLabel = (sorte: VorschauSorte, t: Translate): string => ({
+  items: t('inventory.sorte.items', 'Items'),
+  nodes: t('inventory.sorte.nodes', 'Locations / cases'),
+  sets: t('inventory.sorte.sets', 'Sets'),
+  units: t('inventory.sorte.units', 'Units'),
+} satisfies Record<VorschauSorte, string>)[sorte];
 const inp: React.CSSProperties = { width: '100%', padding: '6px', background: 'var(--lp-input-bg, #1a1a1a)', border: '1px solid var(--lp-border, #333)', borderRadius: 4, color: 'inherit' };
 
 const InventoryDialog: React.FC<Props> = ({ onClose }) => {
@@ -212,7 +213,7 @@ const InventoryDialog: React.FC<Props> = ({ onClose }) => {
               <tbody>
                 {VORSCHAU_SORTEN.map((sorte: VorschauSorte) => (
                   <tr key={sorte}>
-                    <td style={cell}>{t(`inventory.sorte.${sorte}`, SORTEN_LABEL[sorte])}</td>
+                    <td style={cell}>{sortenLabel(sorte, t)}</td>
                     <td style={zahl}>{vorschau[sorte].neu.length}</td>
                     <td style={zahl}>{vorschau[sorte].geaendert.length}</td>
                     <td style={zahl}>{vorschau[sorte].gleich.length}</td>

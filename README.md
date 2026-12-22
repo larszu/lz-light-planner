@@ -81,6 +81,12 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Switch on a target value to colour the floor by under / on / over
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
+- **Lux acceptance** (*Tools → Lux acceptance…*): set measuring points in the plan or at a person's face, take the planned value as the target, enter what the meter reads on site. Difference and deviation are held against a tolerance per series; readings are never overwritten, and those taken before the light in the plan changed are marked as an earlier plan. CSV export. On the floor the planned value is the heatmap's; at any other height or direction it counts direct light only and says so
+
+### 📷 Light meter at the subject
+- Select a person to read the light at the face like with a hand-held meter: lux and foot-candles per fixture, sun and total, and the strongest fixture against all others
+- Enter aperture, ISO, shutter and ND for a camera view and the reading also shows how many stops that camera is over or under
+- Fixtures count in a straight line: walls and flags do not block them here, and reflections are not included
 
 ### 🎚️ A fixture & gel library
 - Source Fours, PARs, Fresnels, LED panels and a few moving heads
@@ -139,7 +145,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - File menu with undo / redo, and export of the current view as PNG, JPG or PDF
 - **Images from 3D and Render** in the size you choose: like the window, twice as large, 4K or any width and height. The scene is rendered at that size, not scaled up. A title line with project, view, date and version can go below the image, and several placed cameras can be exported at once as a ZIP file
 - **Print the light plot as PDF on a real sheet** — A4 to A0+, portrait or landscape, margin, optional title block with legend and scale bar. The plan is placed centred and never distorted, so the scale bar on it stays true. "Original" keeps the old behaviour: the page is as large as the drawing.
-- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table)
+- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table). Lists, sheets and check results come in the language of the interface; the number that identifies a printed version does not depend on it
 
 ---
 
@@ -199,7 +205,10 @@ different places depending on the repo.
 Adding a language touches no logic: drop a `src/i18n/<code>.ts` next to `de.ts`,
 register it in `src/i18n/index.ts`, done. `npm run lang:check` measures the
 fallbacks, fails on any line in the other language, and separately counts
-visible text that was never wrapped at all. The machine-readable copy of this
+visible text that was never wrapped at all. It also reads every string in
+`src/`, including the calculation modules in `src/core/`: those take the
+translator as their last argument (`src/core/text.ts`) instead of returning
+fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
 **App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and

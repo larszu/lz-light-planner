@@ -31,10 +31,18 @@ import {
   autoPatch, footprint, footprintOrNull, modeMissing, modeOf, modesOf,
   LEGACY_MODE_ID, UNIVERSE_SIZE,
 } from '../src/core/patch.ts';
-import { rigCheck } from '../src/core/rigCheck.ts';
+import { rigCheck as rigCheckVon } from '../src/core/rigCheck.ts';
 import { fixtureToEquipment } from '../src/integration/equipment.ts';
-import { parseConsolePatch, patchReturn } from '../src/core/consolePatch.ts';
+import {
+  parseConsolePatch as parseConsolePatchVon, patchReturn as patchReturnVon
+} from '../src/core/consolePatch.ts';
 import type { DmxMode, PlacedFixture } from '../src/types.ts';
+import { aufDeutsch } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const rigCheck = aufDeutsch(rigCheckVon, 3);
+const parseConsolePatch = aufDeutsch(parseConsolePatchVon, 1);
+const patchReturn = aufDeutsch(patchReturnVon, 2);
 
 const MODI: DmxMode[] = [
   { id: 'm1', name: 'Mode 1', channels: 25, origin: 'device' },

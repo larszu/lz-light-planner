@@ -41,18 +41,22 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  GROUP_HEADERS,
-  NO_VALUE,
-  UNNAMED_GROUP,
-  groupLabel,
-  groupTable,
-  mvrOmissions,
-  resolveGroups,
+  groupHeaders, NO_VALUE, unnamedGroup, groupLabel as groupLabelVon, groupTable as groupTableVon,
+  mvrOmissions, resolveGroups as resolveGroupsVon
 } from '../src/core/fixtureGroups.ts';
 import { buildSceneDescription } from '../src/core/mvrExport.ts';
-import { universeReading } from '../src/core/universeIdentity.ts';
+import { universeReading as universeReadingVon } from '../src/core/universeIdentity.ts';
 import { de } from '../src/i18n/de.ts';
 import type { FixtureGroup, PlacedFixture, Truss } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const GROUP_HEADERS = groupHeaders(tDe);
+const UNNAMED_GROUP = unnamedGroup(tDe);
+const groupLabel = aufDeutsch(groupLabelVon, 1);
+const groupTable = aufDeutsch(groupTableVon, 1);
+const resolveGroups = aufDeutsch(resolveGroupsVon, 3);
+const universeReading = aufDeutsch(universeReadingVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -259,7 +263,7 @@ const traversen: Truss[] = [
   const dialog = lies('../src/components/ScheduleDialog.tsx');
   assert.match(dialog, /resolveGroups\(fixtureGroups, fixtures/, 'der Dialog loest die Gruppen nicht auf');
   assert.match(dialog, /mvrOmissions\(fixtures, trusses, fixtureGroups/, 'die Auslassungen werden nicht berechnet');
-  assert.match(dialog, /groupTable\(gruppen\)/, 'es gibt kein Gruppen-Blatt');
+  assert.match(dialog, /groupTable\(gruppen, t\)/, 'es gibt kein Gruppen-Blatt');
   assert.match(dialog, /exportGroups/, 'das Blatt laesst sich nicht herunterladen');
 
   // Die alte, von Hand gepflegte Traversen-Meldung ist WEG — sonst stuende

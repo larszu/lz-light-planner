@@ -1,12 +1,11 @@
 import React from 'react';
-import { categoryCount, ALLE_KATEGORIEN, KATEGORIE_NAMEN, type CategoryDiff, type ProjectDiff } from '../core/diff';
+import { categoryCount, ALLE_KATEGORIEN, kategorieNamen, type CategoryDiff, type ProjectDiff } from '../core/diff';
 import { useTranslation } from '../i18n';
 
 // B-21, zweite Haelfte: die Liste stand hier ein zweites Mal und war um acht
 // Eintraege kuerzer als der Vergleich. Sie kommt jetzt aus `core/diff` —
 // derselbe Grund wie ueberall: eine zweite Liste laeuft der ersten davon, und
 // zwar still.
-const CATS = ALLE_KATEGORIEN.map((key) => ({ key, label: KATEGORIE_NAMEN[key][1] }));
 
 const Section: React.FC<{ label: string; diff: CategoryDiff }> = ({ label, diff }) => {
   if (categoryCount(diff) === 0) return null;
@@ -39,7 +38,7 @@ const DiffView: React.FC<{ diff: ProjectDiff }> = ({ diff }) => {
   const { t } = useTranslation();
   return (
   <>
-    {CATS.map((c) => <Section key={c.key} label={c.label} diff={diff[c.key]} />)}
+    {ALLE_KATEGORIEN.map((key) => <Section key={key} label={kategorieNamen(key, t)[1]} diff={diff[key]} />)}
     {/* B-21: was sich geaendert hat, aber nicht aufgeschluesselt wird. Es zu
         verschweigen hiesse, dem Nutzer eine Version als unveraendert zu
         zeigen, die es nicht ist — und er verwirft sie daraufhin. */}

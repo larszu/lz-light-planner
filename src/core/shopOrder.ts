@@ -41,6 +41,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import type { InventoryItem } from '../inventory/types';
 import { colorCounts, fixtureCounts } from './patch';
@@ -55,17 +56,15 @@ import { colorCounts, fixtureCounts } from './patch';
  */
 export type MatchBasis = 'name' | 'none';
 
-export const BASIS_LABEL: Readonly<Record<MatchBasis, string>> = {
-  name: 'über Hersteller + Modell zugeordnet',
-  none: 'kein Lager-Artikel gefunden',
-};
+export const matchBasisLabel = (basis: MatchBasis, t: Translate = sourceText): string =>
+  (basis === 'name'
+    ? t('sch.shop.matched', 'matched by manufacturer + model')
+    : t('sch.shop.unmatched', 'no stock item found'));
 
 export type ShopLineKind = 'fixture' | 'gel';
 
-export const KIND_LABEL: Readonly<Record<ShopLineKind, string>> = {
-  fixture: 'Gerät',
-  gel: 'Farbfolie',
-};
+export const shopKindLabel = (kind: ShopLineKind, t: Translate = sourceText): string =>
+  (kind === 'fixture' ? t('sch.shop.fixture', 'Fixture') : t('sch.shop.gel', 'Gel'));
 
 export interface ShopLine {
   kind: ShopLineKind;
@@ -195,7 +194,10 @@ export interface ShopGap {
  * mit ihren Anschluessen (die liegt im cable-planner). Wer das Gobo-Feld
  * nachtraegt, entfernt den Eintrag hier nicht von Hand — er verschwindet.
  */
-export function shopOrderGaps(fixtures: readonly PlacedFixture[]): ShopGap[] {
+export function shopOrderGaps(
+  fixtures: readonly PlacedFixture[],
+  t: Translate = sourceText,
+): ShopGap[] {
   const out: ShopGap[] = [];
   // Gobos: es gibt kein Feld dafuer. Die Pruefung ist, ob eine Leuchte
   // ueberhaupt eines fuehrt — und nicht, ob der Autor davon wusste.
@@ -205,32 +207,31 @@ export function shopOrderGaps(fixtures: readonly PlacedFixture[]): ShopGap[] {
   if (!hatGoboFeld) {
     out.push({
       kind: 'gobos',
-      message: 'Der Beleg nennt sie als Zubehör der Bestellung. Dieser Plan führt kein '
-        + 'Gobo-Feld an der Leuchte — die Zeilen entstehen, sobald es eines gibt; '
-        + 'erfunden werden sie nicht.',
+      message: t('sch.shop.gap.gobos', 'A shop order lists them as accessories. This plan has no gobo field on the fixture — the lines appear as soon as there is one; nothing is made up.'),
     });
   }
   out.push({
     kind: 'infrastructure',
-    message: 'Verteiler, Multicores und ihre Anschlüsse liegen im Cable-Planer, nicht in '
-      + 'diesem Plan. Eine leere Rubrik hier sähe aus, als wäre nichts nötig.',
+    message: t('sch.shop.gap.infrastructure', 'Distros, multicores and their connectors live in Cable Planner, not in this plan. An empty section here would look as if nothing were needed.'),
   });
   return out;
 }
 
-export const SHOP_HEADERS = [
-  'Art', 'Hersteller', 'Modell', 'Bedarf', 'Eigen', 'Fremd', 'Bestellen', 'Grundlage',
-] as const;
+export const shopHeaders = (t: Translate = sourceText): string[] => [
+  t('doc.kind', 'Kind'), t('doc.manufacturer', 'Manufacturer'), t('doc.model', 'Model'), t('sch.shop.needed', 'Needed'),
+  t('sch.shop.owned', 'Owned'), t('sch.shop.foreign', 'Rented in'), t('sch.shop.order', 'Order'), t('doc.basis', 'Basis'),
+];
 
 export function shopOrderTable(
   o: ShopOrder,
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   return {
-    header: [...SHOP_HEADERS],
+    header: shopHeaders(t),
     rows: o.lines.map((l) => [
-      KIND_LABEL[l.kind], l.manufacturer, l.model,
+      shopKindLabel(l.kind, t), l.manufacturer, l.model,
       l.needed, l.owned, l.foreign, l.order,
-      BASIS_LABEL[l.basis],
+      matchBasisLabel(l.basis, t),
     ]),
   };
 }

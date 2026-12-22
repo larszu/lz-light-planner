@@ -47,11 +47,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  AVG_GLYPH_RATIO, BODY_MM, FIT_BASIS_NOTE, HEAD_MM, LABEL_DEFS, PADDING_MM, STOCKS,
-  buildLabel, findLabelDef, findStock, fitsChars, labelSheet,
+  AVG_GLYPH_RATIO, BODY_MM, fitBasisNote, HEAD_MM, LABEL_DEFS, PADDING_MM, STOCKS, buildLabel,
+  findLabelDef, findStock, fitsChars, labelSheet
 } from '../src/core/labelSheet.ts';
-import { ALL_FIELDS, NOT_SET, fieldContext } from '../src/core/reportFields.ts';
+import { ALL_FIELDS, NOT_SET, fieldContext as fieldContextVon } from '../src/core/reportFields.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const FIT_BASIS_NOTE = fitBasisNote(tDe);
+const fieldContext = aufDeutsch(fieldContextVon, 4);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -103,8 +108,8 @@ const klein = STOCKS.find((s) => s.id === 'l7651')!;
     for (const f of d.lines) {
       assert.ok(bekannt.has(f), `${d.id}: Feld „${f}" gibt es im Katalog nicht`);
     }
-    assert.ok(d.purpose.length > 20, `${d.id} ohne Zweck`);
-    assert.ok(d.label.length > 2, `${d.id} ohne Namen`);
+    assert.ok(d.purpose(tDe).length > 20, `${d.id} ohne Zweck`);
+    assert.ok(d.label(tDe).length > 2, `${d.id} ohne Namen`);
   }
   assert.equal(new Set(LABEL_DEFS.map((d) => d.id)).size, LABEL_DEFS.length);
 
@@ -280,7 +285,7 @@ const klein = STOCKS.find((s) => s.id === 'l7651')!;
     // Und der Rand ist wirklich ein Rand: ohne ihn saesse die erste Zeile am
     // Blattrand, wo kein Drucker hinkommt.
     assert.ok(st.marginLeftMm > 0 && st.marginTopMm > 0, st.id);
-    assert.ok(st.note.length > 20, `${st.id} ohne Begruendung`);
+    assert.ok(st.note(tDe).length > 20, `${st.id} ohne Begruendung`);
   }
   assert.equal(new Set(STOCKS.map((s) => s.id)).size, STOCKS.length);
   assert.equal(findStock('gibtsnicht'), undefined);
@@ -292,7 +297,7 @@ const klein = STOCKS.find((s) => s.id === 'l7651')!;
   assert.match(dialog, /labelSheet\(etikettenArt, fixtures, feldKontext, bogen, labelStart\)/,
     'der Satz wird nicht gerechnet oder kennt den Feld-Zusammenhang nicht');
   assert.match(dialog, /etiketten\.overflowing > 0/, 'was nicht passt, wird nicht gemeldet');
-  assert.match(dialog, /FIT_BASIS_NOTE/, 'die Schaetzung wird als Tatsache ausgegeben');
+  assert.match(dialog, /fitBasisNote\(t\)/, 'die Schaetzung wird als Tatsache ausgegeben');
   assert.match(dialog, /etiketten\.leftover/, 'der Rest auf dem letzten Bogen steht nirgends');
   // Die Masse kommen aus dem Modell und stehen nicht ein zweites Mal im CSS:
   // ein Bogen ist ein physischer Gegenstand, und zwei Wahrheiten ueber seine

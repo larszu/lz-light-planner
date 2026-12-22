@@ -6,6 +6,7 @@ import type { PlacedFixture } from '../types';
 import { computePower } from '../core/patch';
 import { drawFixtureSymbol } from './fixtureSymbols';
 import { stampLine, type DocumentStamp } from '../core/documentStamp';
+import { format, sourceText, type Translate } from '../core/text';
 
 export interface PlotInfo {
   projectName: string;
@@ -33,12 +34,12 @@ function niceLength(m: number): number {
  * ein leeres Feld liesse offen, ob niemand einen gesetzt hat oder ob die
  * Angabe verlorenging.
  */
-export function standText(stamp: DocumentStamp): string {
-  if (!stamp.revision) return 'nicht festgeschrieben';
-  return stamp.drifted ? `${stamp.revision} + Änderungen` : stamp.revision;
+export function standText(stamp: DocumentStamp, t: Translate = sourceText): string {
+  if (!stamp.revision) return t('plot.notCommitted', 'not committed');
+  return stamp.drifted ? format(t('doc.stamp.drifted', '{revision} + changes'), { revision: stamp.revision }) : stamp.revision;
 }
 
-export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures: PlacedFixture[], info: PlotInfo): HTMLCanvasElement {
+export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures: PlacedFixture[], info: PlotInfo, t: Translate = sourceText): HTMLCanvasElement {
   const S = Math.max(0.85, src.width / 1100);     // resolution-aware scale factor
   // Eigenes Band fuer die Stempelzeile statt sie in die Fusszeile zu quetschen:
   // die Legende fuellt deren Hoehe bereits spaltenweise aus, und eine Zeile,
@@ -80,7 +81,7 @@ export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures
   ctx.font = `${13 * S}px sans-serif`; ctx.textAlign = 'left';
   ctx.fillText(`${niceM} m`, pad, sbY + 9 * S);
   ctx.fillStyle = '#9aa7b6'; ctx.font = `${10.5 * S}px sans-serif`;
-  ctx.fillText('Maßstabsbalken', pad, sbY + 26 * S);
+  ctx.fillText(t('plot.scaleBar', 'Scale bar'), pad, sbY + 26 * S);
 
   // ── Legend (symbols + counts), in columns ──
   const types = new Map<string, { name: string; count: number; category: PlacedFixture['fixture']['category'] }>();
@@ -94,19 +95,19 @@ export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures
   const titleW = 300 * S;
   const legAreaW = out.width - legX0 - titleW - pad * 2;
   ctx.fillStyle = '#9aa7b6'; ctx.font = `bold ${10.5 * S}px sans-serif`;
-  ctx.fillText('LEGENDE', legX0, fy + pad);
+  ctx.fillText(t('plot.legend', 'LEGEND'), legX0, fy + pad);
   const rowH = 26 * S, colW = Math.max(150 * S, legAreaW / Math.max(1, Math.ceil(legend.length / 4)));
   const maxRows = Math.max(1, Math.floor((legendH - pad * 2 - 16 * S) / rowH));
-  legend.forEach((t, i) => {
+  legend.forEach((typ, i) => {
     const col = Math.floor(i / maxRows), row = i % maxRows;
     const x = legX0 + col * colW, y = fy + pad + 18 * S + row * rowH;
     if (x + colW > legX0 + legAreaW + colW) return; // overflow guard
     ctx.save();
     ctx.translate(x + 9 * S, y + 9 * S);
-    drawFixtureSymbol(ctx, t.category, 8 * S, false, 1);
+    drawFixtureSymbol(ctx, typ.category, 8 * S, false, 1);
     ctx.restore();
     ctx.fillStyle = '#e7eef6'; ctx.font = `${12 * S}px sans-serif`; ctx.textAlign = 'left';
-    ctx.fillText(`${t.count}× ${t.name}`, x + 24 * S, y + 3 * S);
+    ctx.fillText(`${typ.count}× ${typ.name}`, x + 24 * S, y + 3 * S);
   });
 
   // ── Title block (right) ──
@@ -114,23 +115,23 @@ export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures
   ctx.strokeStyle = '#28323f'; ctx.lineWidth = Math.max(1, S);
   ctx.strokeRect(tbX, tbY, titleW, tbH);
   ctx.fillStyle = '#e7eef6'; ctx.textAlign = 'left'; ctx.font = `bold ${17 * S}px sans-serif`;
-  ctx.fillText(info.projectName || 'Lichtplan', tbX + 12 * S, tbY + 10 * S, titleW - 24 * S);
+  ctx.fillText(info.projectName || t('plot.title', 'Light plan'), tbX + 12 * S, tbY + 10 * S, titleW - 24 * S);
   ctx.fillStyle = '#9aa7b6'; ctx.font = `${11 * S}px sans-serif`;
-  ctx.fillText('Lichtplan', tbX + 12 * S, tbY + 32 * S);
+  ctx.fillText(t('plot.title', 'Light plan'), tbX + 12 * S, tbY + 32 * S);
   const power = computePower(fixtures);
   const weight = fixtures.reduce((s, f) => s + (f.fixture.weight || 0), 0);
   const rows: [string, string][] = [
-    ['Datum', new Date().toLocaleDateString('de-DE')],
+    [t('plot.date', 'Date'), new Date().toLocaleDateString(t('doc.locale', 'en-GB'))],
     // Der Stand steht NEBEN dem Datum, nicht statt seiner: „Rev 2" allein
     // sagt nicht, wann das Blatt aus dem Drucker kam, und ein Datum allein
     // nicht, gegen welchen festgeschriebenen Stand es zu lesen ist.
     ...(info.stamp
-      ? ([['Stand', standText(info.stamp)]] as [string, string][])
+      ? ([[t('plot.stand', 'Version'), standText(info.stamp, t)]] as [string, string][])
       : []),
-    ['Gezeichnet', info.author || '—'],
-    ['Leuchten', `${fixtures.length} (${legend.length} Typen)`],
-    ['Leistung', `${(power.totalWatts / 1000).toFixed(2)} kW · ${power.amps1ph.toFixed(0)} A`],
-    ['Gewicht', `${weight.toFixed(1)} kg`],
+    [t('plot.drawnBy', 'Drawn by'), info.author || '—'],
+    [t('doc.fixtures', 'Fixtures'), format(t('plot.countTypes', '{n} ({types} types)'), { n: fixtures.length, types: legend.length })],
+    [t('plot.power', 'Power'), `${(power.totalWatts / 1000).toFixed(2)} kW · ${power.amps1ph.toFixed(0)} A`],
+    [t('plot.weight', 'Weight'), `${weight.toFixed(1)} kg`],
   ];
   let ry = tbY + 52 * S;
   for (const [k, val] of rows) {
@@ -149,7 +150,7 @@ export function composePlot(src: HTMLCanvasElement, pxPerMeter: number, fixtures
     ctx.textAlign = 'left';
     ctx.fillStyle = '#5f6c7c';
     ctx.font = `${11 * S}px sans-serif`;
-    ctx.fillText(stampLine(info.stamp), pad, fy + legendH + (stampH - 13 * S) / 2, out.width - pad * 2);
+    ctx.fillText(stampLine(info.stamp, t), pad, fy + legendH + (stampH - 13 * S) / 2, out.width - pad * 2);
   }
   return out;
 }

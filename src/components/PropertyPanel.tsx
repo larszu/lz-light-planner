@@ -1,7 +1,7 @@
 import React from 'react';
 import Icon from './Icon';
 import PersonLookEditor from './PersonLookEditor';
-import type { PlacedFixture, Person, StageElement, Fixture, Truss, Wall, Ceiling, Shape, CameraView, WallWindow, DmxMode, DmxModeOrigin } from '../types';
+import type { PlacedFixture, Person, StageElement, Fixture, Truss, Wall, Ceiling, Shape, CameraView, CameraExposure, WallWindow, DmxMode, DmxModeOrigin } from '../types';
 import { wallMidHandle, curveControlForMid, wallLength } from '../core/geometry';
 import { luxFromFixture, effectiveFieldAngleDeg, explainLux } from '../core/lightCalc';
 import type { FixtureCategory, BeamShape, LensType, MountType, WallPresetId } from '../types';
@@ -10,8 +10,12 @@ import { DEFAULT_TRUSS_CAPACITY, footprint, footprintOrNull, modeOf, modesOf, LE
 import { gelLibrary } from '../core/gelLibrary';
 import { fixtureLibrary } from '../core/fixtureLibrary';
 import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
+import { DEFAULT_EXPOSURE, luxForExposure } from '../core/subjectMeter';
+import type { SunSurfaceInput } from '../core/lightCalc';
+import SubjectMeter from './SubjectMeter';
 import { isEstimate, isStaleSource } from '../types';
-import { useTranslation, translate, format } from '../i18n';
+import { useTranslation, format } from '../i18n';
+import type { Translate } from '../core/text';
 import { DmxLayoutEditor, GdtfImportButton } from './DmxLayoutEditor';
 import { layoutOf } from '../core/dmxLayout';
 import type { DmxAttribute } from '../types';
@@ -47,6 +51,7 @@ interface Props {
   ceilings: Ceiling[];
   shapes: Shape[];
   cameras: CameraView[];
+  sun: SunSurfaceInput | null;
   selectedIds: Set<string>;
   cursorLux: number | null;
   patchConflicts: Set<string>;
@@ -63,21 +68,31 @@ interface Props {
   onAreaLight: () => void;
 }
 
-// Deutsche Form ist Quellsprache und Fallback; uebersetzt wird ueber
-// `translate` gegen denselben Eintrag -- keine zweite Map, die auseinander
-// laufen koennte, wenn jemand einen Ansatz ergaenzt.
-const MOUNT_LABELS: Record<string, string> = {
-  bowens: 'Bowens S-Mount',
-  'prolock-bowens': 'ProLock Bowens',
-  junior: 'Junior Pin',
-  baby: 'Baby Pin',
-  clamp: 'C-Clamp',
-  yoke: 'Integriertes Joch',
-  none: 'Kein Ansatz',
+const MOUNT_KEYS = ['bowens', 'prolock-bowens', 'junior', 'baby', 'clamp', 'yoke', 'none'] as const;
+
+/** Eigennamen bleiben, wie sie sind; uebersetzt wird nur, was ein Wort ist. */
+const mountLabel = (t: Translate, key: string): string => {
+  switch (key) {
+    case 'bowens': return 'Bowens S-Mount';
+    case 'prolock-bowens': return 'ProLock Bowens';
+    case 'junior': return 'Junior Pin';
+    case 'baby': return 'Baby Pin';
+    case 'clamp': return 'C-Clamp';
+    case 'yoke': return t('mount.yoke', 'Built-in yoke');
+    case 'none': return t('mount.none', 'No mount');
+    default: return key;
+  }
 };
 
-const mountLabel = (language: 'de' | 'en', key: string): string =>
-  translate(language, `mount.${key}`, MOUNT_LABELS[key] ?? key);
+const wallSurfaceLabel = (t: Translate, id: WallPresetId): string => {
+  switch (id) {
+    case 'plaster': return t('wall.plaster', 'Plaster');
+    case 'woodchip': return t('wall.woodchip', 'Woodchip wallpaper');
+    case 'concrete': return t('vp.floor.concrete', 'Concrete');
+    case 'brick': return t('wall.brick', 'Brick');
+    case 'solid': return t('vp.floor.solid', 'Plain');
+  }
+};
 
 const PropertyPanel: React.FC<Props> = ({
   fixtures,
@@ -88,6 +103,7 @@ const PropertyPanel: React.FC<Props> = ({
   ceilings,
   shapes,
   cameras,
+  sun,
   selectedIds,
   cursorLux,
   patchConflicts,
@@ -195,7 +211,7 @@ const PropertyPanel: React.FC<Props> = ({
         <div className="prop-section">
           <span className="prop-section-title">{t('prop.swapFixture', 'Swap fixture')}</span>
           <label className="prop-field">
-            <span>Typ</span>
+            <span>{t('doc.type', 'Type')}</span>
             <select
               value={f.fixture.id}
               onChange={(e) => {
@@ -613,7 +629,7 @@ const PropertyPanel: React.FC<Props> = ({
                   </select></label>
                 <label className="prop-field"><span>{t('prop.mount', 'Mount')}</span>
                   <select value={f.fixture.mountType} onChange={(e) => setSpec({ mountType: e.target.value as MountType })}>
-                    {Object.keys(MOUNT_LABELS).map((k) => <option key={k} value={k}>{mountLabel(language, k)}</option>)}
+                    {MOUNT_KEYS.map((k) => <option key={k} value={k}>{mountLabel(t, k)}</option>)}
                   </select></label>
                 {f.fixture.zoomRange && (
                   <div className="prop-field"><span>{t('prop.zoomRangeSpec', 'Zoom range (°)')}</span>
@@ -788,6 +804,7 @@ const PropertyPanel: React.FC<Props> = ({
           <PersonLookEditor person={p} onUpdate={(u) => onUpdatePerson(p.id, u)} />
           <div className="prop-derived">{t('prop.poseNote', 'Sitting pairs well with a riser or chair underneath. Takes effect in the 3D photo mode.')}</div>
         </div>
+        <SubjectMeter person={p} fixtures={fixtures} stageElements={stageElements} walls={walls} ceilings={ceilings} cameras={cameras} sun={sun} />
         <button className="auto-btn wide" onClick={() => onAutoThreePointForPerson(p.id)}>
           <Icon name="autolight" size={13} />
           {t('prop.threePoint', 'Generate three-point light')}
@@ -878,6 +895,9 @@ const PropertyPanel: React.FC<Props> = ({
     const c = selCamera;
     const hDist = Math.hypot(c.aimX - c.x, c.aimY - c.y);
     const tilt = (Math.atan2(c.height, Math.max(0.01, hDist)) * 180) / Math.PI;
+    const need = c.exposure && luxForExposure(c.exposure);
+    const setExposure = (u: Partial<CameraExposure>) =>
+      onUpdateCamera(c.id, { exposure: { ...DEFAULT_EXPOSURE, ...c.exposure, ...u } });
     return (
       <div className="property-panel">
         <h3><Icon name="camera" size={14} />{t('prop.camera', 'Camera')}</h3>
@@ -916,6 +936,25 @@ const PropertyPanel: React.FC<Props> = ({
             <input type="text" value={c.label || ''} onChange={(e) => onUpdateCamera(c.id, { label: e.target.value })} />
           </label>
           <div className="prop-derived">{t('prop.fovNote', 'A smaller field of view means more „tele" (tighter framing), a larger one means wide-angle.')}</div>
+        </div>
+        <div className="prop-section">
+          <span className="prop-section-title">{t('meter.exposure', 'Exposure')}</span>
+          {c.exposure ? (
+            <>
+              {numField(t('meter.aperture', 'Aperture (f/)'), c.exposure.aperture, (v) => setExposure({ aperture: v }), 0.1, 0.7, 64)}
+              {numField('ISO', c.exposure.iso, (v) => setExposure({ iso: v }), 100, 25, 409600)}
+              {numField(t('meter.shutter', 'Shutter (1/x s)'), c.exposure.shutter, (v) => setExposure({ shutter: v }), 1, 1, 8000)}
+              {numField(t('meter.nd', 'ND (stops)'), c.exposure.nd, (v) => setExposure({ nd: v }), 1, 0, 20)}
+              <div className="prop-derived">
+                {need === undefined
+                  ? t('meter.invalid', 'Enter an aperture, ISO and shutter above 0.')
+                  : format(t('meter.need', 'Correctly exposed at {n} lx on the subject. Select a person to read the light at the face.'), { n: Math.round(need) })}
+              </div>
+              <button className="refl-btn" onClick={() => onUpdateCamera(c.id, { exposure: undefined })}>{t('meter.clear', 'Remove exposure')}</button>
+            </>
+          ) : (
+            <button className="refl-btn" onClick={() => onUpdateCamera(c.id, { exposure: DEFAULT_EXPOSURE })}>{t('meter.set', 'Enter exposure')}</button>
+          )}
         </div>
         <button className="delete-btn" onClick={() => onDelete(c.id)}>{t('prop.deleteCamera', 'Delete camera')}</button>
       </div>
@@ -967,7 +1006,7 @@ const PropertyPanel: React.FC<Props> = ({
             <span>{t('prop.surface', 'Surface')}</span>
             <select value={w.material ?? DEFAULT_WALL_MATERIAL}
               onChange={(e) => { const id = e.target.value as WallPresetId; onUpdateWall(w.id, { material: id, color: wallPreset(id).defaultColor }); }}>
-              {WALL_PRESETS.map((wp) => <option key={wp.id} value={wp.id}>{translate(language, `wallPreset.${wp.id}`, wp.label)}</option>)}
+              {WALL_PRESETS.map((wp) => <option key={wp.id} value={wp.id}>{wallSurfaceLabel(t, wp.id)}</option>)}
             </select>
           </label>
           <label className="prop-field">
