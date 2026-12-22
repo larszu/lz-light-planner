@@ -4,7 +4,9 @@
 // Prueft die Fixture-Typ-Identitaet: Instanzen desselben Fixture-Typs teilen
 // sich dieselbe <FixtureTypeId>, verschiedene Typen bekommen verschiedene Ids
 // (1-basiert, keine konstante 0 mehr), und jede Instanz traegt ein eindeutiges
-// uuid.
+// uuid. Dazu die Lage im Raum (rechtshaendig, Strahl trifft den Zielpunkt) und
+// die Felder gegen die Spezifikation, MVR 1.6 (github.com/mvrdevelopment/spec,
+// mvr-spec.md, Stand 81a5e8e).
 import assert from 'node:assert/strict';
 import type { Fixture, PlacedFixture } from '../src/types.ts';
 import { buildSceneDescription } from '../src/core/mvrExport.ts';
@@ -76,4 +78,177 @@ console.log('✓ MVR FixtureTypeId-Identitaet ok (S4↔S4 gleich, Fresnel eigen,
     'die Szene bleibt strukturell gueltig, auch ohne Traversen',
   );
   console.log('✓ ADR-005: der MVR-Export erfindet keine Traversen-Geometrie');
+}
+
+// ── Lage im Raum: die Buehne steht nicht gespiegelt ──────────────────────────
+//
+// „Node Definition: Matrix": rechtshaendig, z nach oben, 1 Einheit = 1 mm, vier
+// Zeilen u, v, w, o. GDTF, „Geometry Type Beam": „emits its light into negative
+// Z direction" — der Strahl geht entlang −w. Der Plan ist dagegen mit z nach
+// oben LINKShaendig: x nach rechts, y nach unten. Bis providerVersion 1.0 ging
+// y unveraendert in die Datei, und jedes andere Programm zeigte die Buehne
+// spiegelverkehrt.
+type V3 = [number, number, number];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const minus = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const nah = (a: number, b: number, eps: number, was: string): void =>
+  assert.ok(Math.abs(a - b) <= eps, `${was}: erwartet ${b}, war ${a}`);
+
+interface Achsen { u: V3; v: V3; w: V3; o: V3 }
+const matrizenIn = (text: string): Achsen[] =>
+  [...text.matchAll(/<Matrix>([^<]*)<\/Matrix>/g)].map((m) => {
+    const g = [...m[1].matchAll(/\{([^{}]*)\}/g)].map((r) => r[1].split(',').map(Number));
+    assert.ok(g.length === 4 && g.every((r) => r.length === 3 && r.every(Number.isFinite)), `keine 4x3-Matrix: ${m[1]}`);
+    return { u: g[0] as V3, v: g[1] as V3, w: g[2] as V3, o: g[3] as V3 };
+  });
+
+const haenge = (id: string, x: number, y: number, h: number, aimX: number, aimY: number): PlacedFixture =>
+  ({ ...place(id, s4, 1), x, y, mountingHeight: h, aimX, aimY });
+
+/** Was fuer JEDE Lampe gilt: Lage, rechtshaendiges Achsenkreuz, Strahl trifft. */
+const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
+  const was = `${f.id} (${f.x}/${f.y}/${f.mountingHeight} → ${f.aimX}/${f.aimY})`;
+  const ort: V3 = [f.x * 1000, -f.y * 1000, f.mountingHeight * 1000];
+  ort.forEach((n, i) => nah(m.o[i], n, 1e-3, `${was}: Ort, Achse ${'xyz'[i]}`));
+  for (const [name, a] of [['u', m.u], ['v', m.v], ['w', m.w]] as const) nah(dot(a, a), 1, 1e-5, `${was}: Laenge von ${name}`);
+  nah(dot(m.u, m.v), 0, 1e-5, `${was}: u steht nicht senkrecht auf v`);
+  nah(dot(m.v, m.w), 0, 1e-5, `${was}: v steht nicht senkrecht auf w`);
+  nah(dot(m.w, m.u), 0, 1e-5, `${was}: w steht nicht senkrecht auf u`);
+  nah(dot(cross(m.u, m.v), m.w), 1, 1e-5, `${was}: Determinante (−1 waere gespiegelt, 0 entartet)`);
+  // „Y-up" (GDTF, Beam): v zeigt nach oben. Bei steilem Strahl gibt es kein
+  // Oben mehr; dort haengt die Lampe unverdreht, v zeigt vom Publikum weg.
+  if (m.w[2] > 0.99) assert.ok(m.v[1] > 0.98, `${was}: steile Lampe haengt verdreht`);
+  else assert.ok(m.v[2] > 0, `${was}: die Lampe steht auf dem Kopf`);
+
+  const strahl: V3 = [-m.w[0], -m.w[1], -m.w[2]];
+  const weg = minus([f.aimX * 1000, -f.aimY * 1000, 0], ort);
+  const weite = Math.hypot(...weg);
+  if (weite < 1e-3) return; // kein Ziel, keine Richtung
+  nah(dot(strahl, weg), weite, 0.01 + weite * 1e-5, `${was}: der Strahl geht nicht zum Zielpunkt`);
+  assert.ok(Math.hypot(...cross(strahl, weg)) < 0.1, `${was}: der Strahl verfehlt den Zielpunkt um ${Math.hypot(...cross(strahl, weg))} mm`);
+};
+
+{
+  // Vier Punkte, an denen sich links/rechts UND vorn/hinten unterscheiden.
+  // Im Plan steht die Buehne oben (kleines y), das Publikum sitzt unten.
+  const rig = [
+    haenge('hinten-links', 2, 1, 6, 4, 3),
+    haenge('hinten-rechts', 9, 1, 5, 6, 3),
+    haenge('vorn-rechts', 9, 12, 7, 6, 4),
+    haenge('vorn-links', 2, 12, 7, 4, 4),
+  ];
+  const m = matrizenIn(buildSceneDescription(rig, [], 'Lage'));
+  assert.equal(m.length, 4);
+
+  // Ohne Rechnung aus dem Export: wer im Publikum sitzt und zur Buehne schaut,
+  // hat die Lampe, die im Plan links haengt, zu seiner Linken. Die rechte Hand
+  // ist in einem rechtshaendigen Raum mit z nach oben Blick × oben.
+  const [hl, hr, vr, vl] = m.map((a) => a.o);
+  const blick = minus([(hl[0] + hr[0]) / 2, (hl[1] + hr[1]) / 2, 0], [(vl[0] + vr[0]) / 2, (vl[1] + vr[1]) / 2, 0]);
+  const rechteHand = cross(blick, [0, 0, 1]);
+  assert.ok(dot(minus(vr, vl), rechteHand) > 0, 'vorn sind links und rechts vertauscht — die Buehne steht gespiegelt in der Datei');
+  assert.ok(dot(minus(hr, hl), rechteHand) > 0, 'hinten sind links und rechts vertauscht — die Buehne steht gespiegelt in der Datei');
+  rig.forEach((f, i) => pruefeLampe(f, m[i]));
+
+  // Im GDTF-Raum zeigt +y in den Monitor hinein, also vom Publikum weg.
+  assert.ok(hl[1] > vl[1], 'hinten liegt in der Datei nicht bei groesserem y');
+  console.log('✓ MVR-Lage: links bleibt links, vorn bleibt vorn, Determinante +1, Strahl trifft den Zielpunkt');
+}
+
+{
+  // Grenzfaelle: genau senkrecht, genau waagrecht (Lampe am Boden, Ziel am
+  // Boden, vier Richtungen) und Ziel gleich Standort.
+  const rig = [
+    haenge('senkrecht', 5, 5, 6, 5, 5),
+    haenge('waagrecht-rechts', 3, 5, 0, 7, 5),
+    haenge('waagrecht-links', 3, 5, 0, -1, 5),
+    haenge('waagrecht-vorn', 3, 5, 0, 3, 9),
+    haenge('waagrecht-hinten', 3, 5, 0, 3, 1),
+    haenge('ohne-ziel', 4, 4, 0, 4, 4),
+  ];
+  // Fast senkrecht, ringsum und ueber die Grenze hinweg, an der die
+  // Hilfsachse wechselt.
+  for (const r of [1e-9, 1e-6, 1e-4, 0.01, 0.5, 0.84, 0.86, 1.5]) {
+    for (let grad = 0; grad < 360; grad += 45) {
+      const a = grad * Math.PI / 180;
+      rig.push(haenge(`fast-senkrecht-${r}-${grad}`, 5, 5, 6, 5 + r * Math.cos(a), 5 + r * Math.sin(a)));
+    }
+  }
+  const text = buildSceneDescription(rig, [], 'Grenzfaelle');
+  assert.doesNotMatch(text, /NaN|Infinity|null|undefined/);
+  const m = matrizenIn(text);
+  assert.equal(m.length, rig.length);
+  rig.forEach((f, i) => pruefeLampe(f, m[i]));
+  // Senkrecht heisst: haengend, unverdreht. Ohne Ziel gilt dieselbe Lage.
+  for (const i of [0, 5]) assert.deepEqual([m[i].u, m[i].v, m[i].w], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], `${rig[i].id}: nicht die Grundstellung`);
+  for (const i of [1, 2, 3, 4]) nah(m[i].w[2], 0, 1e-9, `${rig[i].id}: der Strahl ist nicht waagrecht`);
+  console.log(`✓ MVR-Lage: senkrecht, waagrecht, ohne Ziel und ${rig.length - 6} fast senkrechte Lampen entarten nicht`);
+}
+
+{
+  // Die Nummer ist das Erkennungszeichen: Leser (der Shading-Simulator von
+  // lz-scopes) drehen Dateien von „LightPlanner" 1.0 selbst um. Truege eine
+  // richtige Datei dieselbe Nummer, stuende sie dort wieder gespiegelt.
+  const kopf = /<GeneralSceneDescription ([^>]*)>/.exec(xml)?.[1] ?? '';
+  assert.match(kopf, /provider="LightPlanner"/);
+  assert.match(kopf, /providerVersion="1\.1"/, 'providerVersion 1.0 bedeutet „y gespiegelt"');
+  console.log('✓ MVR: providerVersion 1.1 unterscheidet die richtige von der gespiegelten Fassung');
+}
+
+// ── Felder von <Fixture> gegen Tabelle 26 der Spezifikation ──────────────────
+{
+  const feld = (text: string, name: string): string[] => [...text.matchAll(new RegExp(`<${name}>([^<]*)</${name}>`, 'g'))].map((m) => m[1]);
+  const rigMit = (unitNumber: string | undefined, extra: Partial<PlacedFixture> = {}): string =>
+    buildSceneDescription([{ ...place('a', s4, 7), unitNumber, ...extra }], [], 'Felder');
+
+  // UnitNumber: „Integer", genau einmal. Der Planer laesst Text zu („F1"), und
+  // ein Leser, der die Zahl liest, verwirft daran die ganze Datei (pymvr: int()).
+  for (const [eingabe, soll] of [
+    ['12', '12'], ['F1', '1'], ['12a', '12'], ['  3 ', '3'],
+    ['1.2', '7'], ['Links', '7'], ['', '7'], [undefined, '7'], ['99999999999999999999999', '7'],
+  ] as const) assert.deepEqual(feld(rigMit(eingabe), 'UnitNumber'), [soll], `UnitNumber aus ${JSON.stringify(eingabe)}`);
+  assert.match(rigMit('F1'), /<Fixture name="F1 Source Four 26"/, 'der geschriebene Name der Lampe ging verloren');
+
+  // FixtureIDNumeric: „Integer", Anzahl 1 — der Zahlenteil der FixtureID (Anhang A).
+  assert.deepEqual(feld(rigMit('F1'), 'FixtureID'), ['7']);
+  assert.deepEqual(feld(rigMit('F1'), 'FixtureIDNumeric'), ['7'], 'FixtureIDNumeric fehlt');
+  assert.deepEqual(feld(rigMit('F1', { channel: undefined }), 'FixtureIDNumeric'), ['1']);
+
+  // GDTFMode: „has to match the name of a DMXMode in the GDTF file". Kommt der
+  // Modus aus einer GDTF-Datei, ist der Name bekannt.
+  const modi = (origin: 'gdtf' | 'manual') => ({ ...s4, dmxModes: [
+    { id: 'a', name: 'Basic <8 bit>', channels: 8, origin },
+    { id: 'b', name: 'Extended', channels: 16, origin },
+  ] });
+  const modus = (fixture: Fixture, dmxModeId?: string): string[] => feld(rigMit('1', { fixture, dmxModeId }), 'GDTFMode');
+  assert.deepEqual(modus(modi('gdtf'), 'a'), ['Basic &lt;8 bit&gt;']);
+  assert.deepEqual(modus(modi('gdtf'), 'b'), ['Extended']);
+  // Nicht gewaehlt oder nicht aus einer GDTF-Datei: kein erfundener Bezug.
+  assert.deepEqual(modus(modi('gdtf')), ['Default']);
+  assert.deepEqual(modus(modi('manual'), 'a'), ['Default']);
+
+  // Address: absolut, ab 1, 512 je Universe.
+  assert.match(rigMit('1', { universe: 1, dmxAddress: 1 }), /<Address break="0">1<\/Address>/);
+  assert.match(rigMit('1', { universe: 2, dmxAddress: 1 }), /<Address break="0">513<\/Address>/);
+  assert.match(rigMit('1', { universe: 3, dmxAddress: 512 }), /<Address break="0">1536<\/Address>/);
+  // Was eingetragen ist, gilt, auch ohne Fussabdruck: die konventionelle Lampe
+  // am Dimmer, und das Geraet mit mehreren Modi, bei dem noch keiner gewaehlt ist.
+  const adresse = (fixture: Fixture): string | undefined =>
+    /<Address break="0">(\d+)</.exec(rigMit('1', { fixture, universe: 2, dmxAddress: 5 }))?.[1];
+  assert.equal(adresse({ ...s4, dmxChannels: 0 }), '517', 'die Adresse der Dimmerlampe ging verloren');
+  assert.equal(adresse(modi('manual')), '517', 'die Adresse ging verloren, weil kein Modus gewaehlt ist');
+
+  // Function: „The name of the purpose this Fixture has." Ohne Zweck kein Feld.
+  assert.deepEqual(feld(rigMit('1', { purpose: ' Front <warm> ' }), 'Function'), ['Front &lt;warm&gt;']);
+  for (const leer of [undefined, '', '  ']) assert.deepEqual(feld(rigMit('1', { purpose: leer }), 'Function'), []);
+
+  // XML 1.0 kennt keine Steuerzeichen, auch nicht maskiert: eines davon im
+  // Namen, und kein Leser oeffnet die Datei.
+  const krumm = buildSceneDescription(
+    [{ ...place('a', { ...s4, name: 'S4\u0000\u000b \ud800Ä😀' }, 1), unitNumber: '1\u0007' }], [], 'Show\u001b\ufffe');
+  assert.match(krumm, /<Fixture name="1 S4 Ä😀"/);
+  assert.match(krumm, /<Layer name="Show"/);
+  assert.equal(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u.test(krumm), false, 'in XML verbotene Zeichen in der Datei');
+  console.log('✓ MVR-Felder: UnitNumber und FixtureIDNumeric sind Zahlen, GDTFMode kennt den Modus, eingetragene Adressen und der Zweck stehen in der Datei, nur erlaubte Zeichen');
 }

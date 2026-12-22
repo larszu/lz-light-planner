@@ -126,10 +126,24 @@ const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind):
     case 'trusses': return t('sch.exp.omit.trusses', 'truss(es)');
     case 'groups': return t('sch.exp.omit.groups', 'group(s)');
     case 'gels': return t('sch.exp.omit.gels', 'fixture(s) with gel');
-    case 'purposes': return t('sch.exp.omit.purposes', 'fixture(s) with a purpose');
+    case 'rotations': return t('sch.exp.omit.rotations', 'rotated fixture(s)');
+    case 'units': return t('sch.exp.omit.units', 'fixture(s) with a different unit number');
     case 'notes': return t('sch.exp.omit.notes', 'note(s)');
     case 'circuits': return t('sch.exp.omit.circuits', 'circuit(s)');
     case 'cables': return t('sch.exp.omit.cables', 'cable run(s)');
+  }
+};
+
+const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
+  switch (kind) {
+    case 'trusses': return t('sch.exp.omitNote.trusses', 'This export only holds the fixtures. The trusses are not in the file.');
+    case 'rotations': return t('sch.exp.omitNote.rotations', 'The file says where a fixture hangs and where it points, not how its body is turned around the beam. Turn oval beams and barn doors again in the other program.');
+    case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number gets the fixture ID. The full label stays at the start of the name.');
+    case 'groups': return t('sch.exp.omitNote.groups', 'The MVR format has no groups. Take the group sheet (CSV) along to rebuild them at the console in minutes.');
+    case 'gels': return t('sch.exp.omitNote.gels', 'Gels are not in the MVR file. Use the colour list (CSV) for them.');
+    case 'notes': return t('sch.exp.omitNote.notes', 'Work notes stay in your own project on purpose and go into no foreign-format export.');
+    case 'circuits': return t('sch.exp.omitNote.circuits', 'MVR has no field for circuits, phases and load. Take the circuit list (CSV) along.');
+    case 'cables': return t('sch.exp.omitNote.cables', 'MVR has no cables. Take the cable list (CSV) along, it holds every run with length and connector.');
   }
 };
 
@@ -1559,7 +1573,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <div className="er-text">
           <b>MVR (GDTF/MVR)</b>
           <span>
-            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}
+            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}{' '}
+            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image. If you already imported such a file, the fixtures move to the correct side when you import again.')}
           </span>
           {/* ADR-005, Regel 3 UND Bedarf 139. Hier stand die Ehrlichkeit
               frueher fuer genau EINEN Fall — die Traversen —, weil den einmal
@@ -1583,7 +1598,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
               {auslassungen.map((o) => (
                 <li key={o.kind} className="rig-issue sev-warning">
                   <span className="rig-dot" />
-                  <b>{o.count} {omissionNoun(t, o.kind)}</b> — {o.message}
+                  <b>{o.count} {omissionNoun(t, o.kind)}</b> — {omissionNote(t, o.kind)}
                 </li>
               ))}
             </ul>

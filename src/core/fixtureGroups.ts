@@ -41,6 +41,7 @@ import type { FixtureGroup, PlacedFixture, Truss } from '../types';
 import {
   DEFAULT_TEMPLATE, type PhaseTemplate, circuitLabel, distributionFor,
 } from './powerDistribution';
+import { unitNumberChanges } from './mvrExport';
 import { cableRuns } from './rigCables';
 
 /** Was auf dem Blatt steht, wo eine Gruppe keinen Namen bekommen hat. */
@@ -149,14 +150,13 @@ export function groupTable(
 // ─── Was der MVR-Export NICHT mitnimmt ─────────────────────────────────────
 
 export type OmissionKind =
-  | 'trusses' | 'groups' | 'gels' | 'purposes' | 'notes' | 'circuits' | 'cables';
+  | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
 
+/** Den Satz dazu bildet der Dialog (`omissionNote`): er steht in der Sprache des Nutzers. */
 export interface MvrOmission {
   kind: OmissionKind;
   /** Wie viele Dinge betroffen sind. 0 heisst: der Fall tritt hier nicht auf. */
   count: number;
-  /** Was fehlt, in einem Satz. */
-  message: string;
 }
 
 /**
@@ -182,40 +182,30 @@ export function mvrOmissions(
   const out: MvrOmission[] = [];
 
   if (trusses.length > 0) {
-    out.push({
-      kind: 'trusses',
-      count: trusses.length,
-      message: 'MVR bildet hier nur die Lampen ab — die Traversen sind nicht in der Datei.',
-    });
+    out.push({ kind: 'trusses', count: trusses.length });
   }
+
+  // Die Matrix traegt Ort und Strahlrichtung. Die Drehung des Gehaeuses um den
+  // Strahl rechnet das Lichtmodell mit (ovaler Strahl, Fluegeltore); in der
+  // Datei fehlt sie.
+  const gedreht = fixtures.filter((f) => (f.bodyRotation || 0) % 360 !== 0).length;
+  if (gedreht > 0) out.push({ kind: 'rotations', count: gedreht });
+
+  const andereUnit = fixtures.filter(unitNumberChanges).length;
+  if (andereUnit > 0) out.push({ kind: 'units', count: andereUnit });
+
   if (groups.length > 0) {
     out.push({
       kind: 'groups',
-      count: groups.length,
       // Der Kern des Bedarfs: das Format kennt keine Gruppen. Das ist keine
       // Nachlaessigkeit dieses Exports und laesst sich hier nicht heilen —
       // aber das Gruppen-Blatt daneben macht das Nachbauen kurz.
-      message: 'Das MVR-Format kennt keine Gruppen. Nimm das Gruppen-Blatt (CSV) mit — daraus baut sich die Struktur am Pult in Minuten nach.',
+      count: groups.length,
     });
   }
 
   const mitGel = fixtures.filter((f) => (f.gelFilterIds ?? []).length > 0).length;
-  if (mitGel > 0) {
-    out.push({
-      kind: 'gels',
-      count: mitGel,
-      message: 'Farbfolien stehen nicht in der MVR — dafür gibt es die Farbliste (CSV).',
-    });
-  }
-
-  const mitZweck = fixtures.filter((f) => (f.purpose ?? '').trim().length > 0).length;
-  if (mitZweck > 0) {
-    out.push({
-      kind: 'purposes',
-      count: mitZweck,
-      message: 'Der Zweck („Frontlicht Bühne") hat in MVR kein Feld und bleibt in diesem Projekt.',
-    });
-  }
+  if (mitGel > 0) out.push({ kind: 'gels', count: mitGel });
 
   // BEDARF 140/141 — die beiden Datenklassen, die das Austauschformat NICHT
   // hat und dieser Plan schon rechnet. Sie standen bis hierher nicht in dieser
@@ -229,10 +219,9 @@ export function mvrOmissions(
   if (kreise > 0) {
     out.push({
       kind: 'circuits',
-      count: kreise,
       // `mvrdevelopment/spec#158` hat den Kreis gegen die Spezifikation
       // vorgebracht; der Text kennt bis heute keine Entsprechung.
-      message: 'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
+      count: kreise,
     });
   }
 
@@ -240,21 +229,19 @@ export function mvrOmissions(
   if (wege > 0) {
     out.push({
       kind: 'cables',
-      count: wege,
       // `mvrdevelopment/spec#296` und `#288`, beide offen: das Format hat
       // keine Kabel-Entitaet und kein Pin-Patch.
-      message: 'MVR hat keine Kabel — nimm die Kabelliste (CSV) mit; die Wege stehen dort mit Länge und Stecker.',
+      count: wege,
     });
   }
 
   if (noteCount > 0) {
     out.push({
       kind: 'notes',
-      count: noteCount,
       // Bedarf 71 hat das ausdruecklich so entschieden: die Notiz bleibt im
       // eigenen Projekt. Hier steht sie als BEWUSSTE Auslassung, nicht als
       // Mangel — sonst laese sich die Liste, als sei etwas kaputt.
-      message: 'Arbeits-Notizen bleiben absichtlich im eigenen Projekt (Bedarf 71) und gehen in keinen Fremdformat-Export.',
+      count: noteCount,
     });
   }
 

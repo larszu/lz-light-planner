@@ -49,9 +49,14 @@ import {
   mvrOmissions,
   resolveGroups,
 } from '../src/core/fixtureGroups.ts';
+import { de } from '../src/i18n/de.ts';
 import type { FixtureGroup, PlacedFixture, Truss } from '../src/types.ts';
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+/** Der deutsche Satz zu einer Auslassung. Die Suite-Kopie setzt `dlg.` vor den Schluessel. */
+const satz = (kind: string): string =>
+  Object.entries(de).find(([k]) => k.endsWith(`sch.exp.omitNote.${kind}`))?.[1] ?? '';
 
 /**
  * Quelltext OHNE Kommentare.
@@ -170,29 +175,40 @@ const traversen: Truss[] = [
   assert.equal(nach('trusses')?.count, 1);
   assert.equal(nach('groups')?.count, 1);
   assert.equal(nach('gels')?.count, 1, 'die Folie an f3 wurde nicht gezaehlt');
-  assert.equal(nach('purposes')?.count, 1, 'der Zweck an f4 wurde nicht gezaehlt');
+  // Der Zweck geht seit 1.1 als `<Function>` mit; der Satz „hat in MVR kein
+  // Feld" war falsch (mvr-spec.md, Tabelle 26).
+  assert.ok(!o.some((x) => (x.kind as string) === 'purposes'), 'der Zweck steht in der Datei und gilt als ausgelassen');
   assert.equal(nach('notes')?.count, 2);
 
   // Kein Fall ohne Anlass: was nicht vorkommt, steht nicht da.
   const leer = mvrOmissions([], [], [], 0);
   assert.deepEqual(leer, [], 'eine Auslassung ohne Anlass wurde behauptet');
 
-  // Jede Meldung sagt etwas, und zwar mehr als ein Wort.
-  for (const x of o) {
-    assert.ok(x.message.length > 30, `${x.kind}: keine Begruendung`);
-    assert.ok(x.count > 0, `${x.kind}: gemeldet ohne Anlass`);
+  // Gedreht heisst: anders als die Grundstellung. 360 Grad sind keine Drehung.
+  const mit = (feld: Partial<PlacedFixture>, kind: string) =>
+    mvrOmissions([{ ...rig[0], ...feld }], [], []).find((x) => x.kind === kind)?.count;
+  for (const [grad, soll] of [[0, undefined], [360, undefined], [37, 1], [-90, 1]] as const) {
+    assert.equal(mit({ bodyRotation: grad }, 'rotations'), soll, `Gehaeusedrehung ${grad}`);
   }
+  // Gezaehlt wird, wessen Unit-Nummer in der Datei anders lautet als im Plan.
+  for (const [unit, soll] of [
+    [undefined, undefined], ['', undefined], [' 12 ', undefined], ['F1', 1], ['12a', 1], ['1-5', 1], ['Links', 1], ['007', 1],
+  ] as const) assert.equal(mit({ unitNumber: unit }, 'units'), soll, `Unit-Nummer ${JSON.stringify(unit)}`);
+
+  // Jede Meldung sagt etwas, und zwar mehr als ein Wort.
+  for (const kind of [...o.map((x) => x.kind), 'rotations', 'units']) assert.ok(satz(kind).length > 30, `${kind}: keine Begruendung`);
+  for (const x of o) assert.ok(x.count > 0, `${x.kind}: gemeldet ohne Anlass`);
 
   // Die Gruppen-Meldung nennt den Ausweg. Eine Auslassung ohne Ausweg ist
   // eine Entschuldigung.
-  assert.match(nach('groups')!.message, /Gruppen-Blatt/);
+  assert.match(satz('groups'), /Gruppen-Blatt/);
 }
 
 // ─── 5. Absicht liest sich nicht wie ein Mangel ────────────────────────────
 {
-  const notiz = mvrOmissions([], [], [], 1).find((x) => x.kind === 'notes')!;
-  assert.match(notiz.message, /absichtlich|Absicht/, 'die bewusste Auslassung liest sich wie ein Fehler');
-  assert.match(notiz.message, /71/, 'die Entscheidung ist nicht belegt');
+  assert.deepEqual(mvrOmissions([], [], [], 1), [{ kind: 'notes', count: 1 }]);
+  assert.match(satz('notes'), /absichtlich|Absicht/, 'die bewusste Auslassung liest sich wie ein Fehler');
+  assert.match(satz('notes'), /71/, 'die Entscheidung ist nicht belegt');
 }
 
 // ─── 6. Der Weg ist verdrahtet ─────────────────────────────────────────────

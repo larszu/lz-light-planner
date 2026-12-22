@@ -47,6 +47,7 @@ import {
   cableTotals,
 } from '../src/core/rigCables.ts';
 import { mvrOmissions } from '../src/core/fixtureGroups.ts';
+import { de } from '../src/i18n/de.ts';
 import { CIRCUIT_AMPS, MAINS_VOLTAGE } from '../src/core/powerDistribution.ts';
 import type { PlacedFixture, Truss } from '../src/types.ts';
 
@@ -268,7 +269,8 @@ const lampe = (
   const kabel = o.find((x) => x.kind === 'cables')!;
   assert.equal(kabel.count, cableRuns(rig, [traverse]).length,
     'die genannte Zahl stammt nicht aus derselben Rechnung wie die Liste');
-  assert.match(kabel.message, /Kabelliste/);
+  // Die Suite-Kopie setzt `dlg.` vor den Schluessel.
+  assert.match(Object.entries(de).find(([k]) => k.endsWith('sch.exp.omitNote.cables'))?.[1] ?? '', /Kabelliste/);
 
   // Ein leerer Plan meldet auch hier nichts.
   const leer = mvrOmissions([], [], [], 0).map((x) => x.kind);

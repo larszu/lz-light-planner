@@ -815,13 +815,32 @@ export const de: Record<string, string> = {
     'Stückzahlen je Typ mit Leistung & Gewicht – für Bestellung/Disposition.',
   'sch.exp.mvrNote':
     'Lampen mit Positionen & Patch – öffnet in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.',
+  'sch.exp.mvrTurned':
+    'Ältere Exporte zeigten die Bühne spiegelverkehrt. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import auf die richtige Seite.',
   'sch.exp.omit.cables': 'Kabelweg(e)',
   'sch.exp.omit.circuits': 'Kreis(e)',
   'sch.exp.omit.gels': 'Lampe(n) mit Folie',
   'sch.exp.omit.groups': 'Gruppe(n)',
   'sch.exp.omit.notes': 'Notiz(en)',
-  'sch.exp.omit.purposes': 'Lampe(n) mit Zweck',
+  'sch.exp.omit.rotations': 'gedrehte Lampe(n)',
   'sch.exp.omit.trusses': 'Traverse(n)',
+  'sch.exp.omit.units': 'Lampe(n) mit anderer Unit-Nummer',
+  'sch.exp.omitNote.cables':
+    'MVR hat keine Kabel — nimm die Kabelliste (CSV) mit; die Wege stehen dort mit Länge und Stecker.',
+  'sch.exp.omitNote.circuits':
+    'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
+  'sch.exp.omitNote.gels':
+    'Farbfolien stehen nicht in der MVR — dafür gibt es die Farbliste (CSV).',
+  'sch.exp.omitNote.groups':
+    'Das MVR-Format kennt keine Gruppen. Nimm das Gruppen-Blatt (CSV) mit — daraus baut sich die Struktur am Pult in Minuten nach.',
+  'sch.exp.omitNote.notes':
+    'Arbeits-Notizen bleiben absichtlich im eigenen Projekt (Bedarf 71) und gehen in keinen Fremdformat-Export.',
+  'sch.exp.omitNote.rotations':
+    'In der Datei steht, wo eine Lampe hängt und wohin sie zielt, aber nicht, wie ihr Gehäuse um den Strahl gedreht ist. Drehe ovale Strahlen und Flügeltore im anderen Programm neu.',
+  'sch.exp.omitNote.trusses':
+    'MVR bildet hier nur die Lampen ab — die Traversen sind nicht in der Datei.',
+  'sch.exp.omitNote.units':
+    'MVR nimmt nur eine ganze Zahl: Aus F1 wird 1, und ein Text ohne eindeutige Zahl bekommt die Fixture-ID. Der volle Text steht vorn im Namen.',
   'sch.exp.schedule': 'Instrument Schedule (CSV)',
   'sch.exp.scheduleNote': 'Patch, Position, Gel & Zweck je Leuchte – für Tabellenkalkulation.',
   'sch.exp.shop': 'Bestellliste (CSV)',
@@ -1203,6 +1222,7 @@ export const de: Record<string, string> = {
   'dmx.double': 'Kanal {n} ist doppelt belegt.',
   'dmx.fine': 'Fein-Kanal für 16 bit (leer = 8 bit)',
   'dmx.finePh': 'fein',
+  'dmx.gdtfDamaged': 'Die Datei ist beschädigt, unvollständig oder keine GDTF-Datei. Lade sie neu herunter.',
   'dmx.gdtfDone': '{n} Modus/Modi aus {f} gelesen.',
   'dmx.gdtfFail': 'GDTF ließ sich nicht lesen',
   'dmx.gdtfImport': 'GDTF importieren…',
