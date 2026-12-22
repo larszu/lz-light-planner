@@ -26,6 +26,7 @@ import ScaleDialog from './components/ScaleDialog';
 import PlotExportDialog, { type PlotExportWahl } from './components/PlotExportDialog';
 import ScheduleDialog from './components/ScheduleDialog';
 import DmxInputDialog from './components/DmxInputDialog';
+import { aimAt, aimingFixture, cancelAim } from './core/placeAim';
 import { applyLive } from './core/dmxLive';
 import { useDmxLive } from './store/dmxLiveStore';
 import { autoPatch, findPatchConflicts } from './core/patch';
@@ -221,6 +222,9 @@ const App: React.FC = () => {
   const [activeTool, setActiveTool] = useState<Tool>('select');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [fixtureToPlace, setFixtureToPlace] = useState<Fixture | null>(null);
+  // Setzen und zielen (#177): die eben gesetzte Leuchte wartet auf den zweiten Klick.
+  const [placedId, setPlacedId] = useState<string | null>(null);
+  const aimingId = aimingFixture(fixtureToPlace, placedId, fixtures);
   // ── View / display settings live in the zustand uiStore ──
   const viewMode = useUiStore((s) => s.viewMode);
   const setViewMode = useUiStore((s) => s.setViewMode);
@@ -406,12 +410,23 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', handler);
   }, [handleUndo, handleRedo]);
 
-  // Escape cancels a pending placement and leaves plan-edit modes.
+  // Escape cancels a pending placement and leaves plan-edit modes. Between the
+  // two clicks it only takes back the fixture just set; placing goes on.
+  const placeStepRef = useRef<Snapshot | undefined>(undefined);
   useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPlanMode('none'); setFixtureToPlace(null); } };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (aimingId) {
+        setFixtures(cancelAim(stateRef.current.fixtures, aimingId, historyRef.current, placeStepRef.current));
+        setPlacedId(null);
+        return;
+      }
+      setPlanMode('none');
+      setFixtureToPlace(null);
+    };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, []);
+  }, [aimingId]);
   useEffect(() => { if (viewMode === '3d') setPlanMode('none'); setCursorLux(null); }, [viewMode]);
 
   // Switching to any drawing/placement tool cancels a pending fixture drop,
@@ -438,6 +453,7 @@ const App: React.FC = () => {
   // ── Fixture handlers ──
   const handleSelectFixtureToPlace = useCallback((f: Fixture) => {
     setFixtureToPlace((prev) => (prev?.id === f.id ? null : f));
+    setPlacedId(null);
     setActiveTool('select');
   }, []);
 
@@ -455,10 +471,19 @@ const App: React.FC = () => {
 
   const handlePlaceFixture = useCallback((fixture: Fixture, x: number, y: number) => {
     pushHistory();
+    placeStepRef.current = historyRef.current[historyRef.current.length - 1];
     const placed = createPlacedFixture(fixture, x, y);
     setFixtures((prev) => [...prev, placed]);
     setSelectedIds(new Set([placed.id]));
-  }, [createPlacedFixture]);
+    setPlacedId(placed.id);
+  }, [createPlacedFixture, pushHistory]);
+
+  // Ohne eigenen Schritt im Verlauf: Setzen und Zielen gehoeren zusammen.
+  const handleAimPlaced = useCallback((x: number, y: number, done: boolean) => {
+    if (!aimingId) return;
+    setFixtures((prev) => aimAt(prev, aimingId, x, y));
+    if (done) setPlacedId(null);
+  }, [aimingId]);
 
   const handleDropFixture = useCallback((fixture: Fixture, x: number, y: number) => {
     pushHistory();
@@ -1892,6 +1917,8 @@ const App: React.FC = () => {
               heatMapTarget={heatMapTarget}
               showFocusNotes={showFocusNotes}
               onPlaceFixture={handlePlaceFixture}
+              aimingId={aimingId}
+              onAimPlaced={handleAimPlaced}
               onMoveFixture={handleMoveFixture}
               onSelect={handleSelectWithGroups}
               onSelectMany={handleSelectMany}
@@ -1976,7 +2003,9 @@ const App: React.FC = () => {
           />
           {fixtureToPlace && viewMode === '2d' && (
             <div className="placing-hint">
-              {t('app.placePre', 'Click the plan to place')} <strong>{fixtureToPlace.name}</strong> {t('app.placePost', '· ESC to cancel')}
+              {aimingId
+                ? <>{t('app.aimPre', 'Click where')} <strong>{fixtureToPlace.name}</strong> {t('app.aimPost', 'should point · ESC removes it')}</>
+                : <>{t('app.placePre', 'Click the plan to place')} <strong>{fixtureToPlace.name}</strong> {t('app.placePost', '· ESC to cancel')}</>}
             </div>
           )}
           {activeTool === 'wall' && viewMode === '2d' && (

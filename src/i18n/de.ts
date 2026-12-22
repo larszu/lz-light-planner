@@ -116,6 +116,8 @@ export const de: Record<string, string> = {
   'app.movePlan': 'Ziehe den Grundriss, um ihn auszurichten · ESC zum Beenden',
   'app.placePost': 'zu platzieren · ESC zum Abbrechen',
   'app.placePre': 'Klicke auf den Plan um',
+  'app.aimPre': 'Klicke, wohin',
+  'app.aimPost': 'zielen soll · ESC entfernt sie',
   'app.stagePoly': 'Bühne (Polygon)',
   'app.stagePolyClose': 'schließt die Fläche ·',
   'app.stagePolyHint': ': Eckpunkte klicken · Startpunkt klicken oder Doppelklick/',

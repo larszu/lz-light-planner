@@ -57,6 +57,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 ### 🗺️ 2D plan view
 - Pan / zoom canvas with a metre grid
 - Drop fixtures, drag them around, drag the aim point
+- Or place and aim with two clicks: pick a fixture in the library, click where it hangs, move the pointer (the beam follows) and click where it points. The next two clicks set the next one, also by touch. <kbd>Esc</kbd> between the clicks takes the fixture back, another <kbd>Esc</kbd> ends placing
 - Multi-select, group, undo / redo
 - Stick a stage, a podium or a person on the floor for reference
 

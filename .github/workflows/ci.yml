@@ -88,6 +88,9 @@ jobs:
       # anfuehlten.
       - name: Canvas-Steuerung wie im cable-planner
         run: npm run canvas:check
+      # #177: zwei Klicks, ein Schritt im Verlauf, Abbruch ohne Rest.
+      - name: Setzen und zielen mit zwei Klicks
+        run: npm run aim:check
 
       # WARUM DIESER SCHRITT NEU IST, und warum er ausgerechnet hier auffiel.
       #

@@ -34,6 +34,10 @@ interface Props {
   showFocusNotes: boolean;
   planMode: PlanMode;
   onPlaceFixture: (fixture: Fixture, x: number, y: number) => void;
+  /** Gerade gesetzte Leuchte, die auf ihr Ziel wartet (#177). */
+  aimingId?: string | null;
+  /** Ziel folgt dem Zeiger; `done` beim zweiten Klick. */
+  onAimPlaced?: (x: number, y: number, done: boolean) => void;
   onMoveFixture: (id: string, x: number, y: number) => void;
   onSelect: (id: string | null, ctrlKey?: boolean) => void;
   onSelectMany: (ids: string[], additive: boolean) => void;
@@ -101,6 +105,8 @@ const PlanCanvas: React.FC<Props> = ({
   showFocusNotes,
   planMode,
   onPlaceFixture,
+  aimingId = null,
+  onAimPlaced = () => {},
   onMoveFixture,
   onSelect,
   onSelectMany,
@@ -1252,6 +1258,7 @@ const PlanCanvas: React.FC<Props> = ({
       return;
     }
 
+    if (aimingId) { onAimPlaced(snap(wx), snap(wy), true); return; }
     if (fixtureToPlace) { onPlaceFixture(fixtureToPlace, snap(wx), snap(wy)); return; }
     if (activeTool === 'person') { onAddPerson(snap(wx), snap(wy)); return; }
     if (activeTool === 'camera') { onAddCamera(snap(wx), snap(wy)); return; }
@@ -1537,6 +1544,8 @@ const PlanCanvas: React.FC<Props> = ({
     const [wx, wy] = screenToWorld(sx, sy);
     if (fixtures.length > 0) onCursorLux(totalLux(fixtures, wx, wy, wallSamples));
     else onCursorLux(null);
+
+    if (aimingId && !dragRef.current) onAimPlaced(snap(wx), snap(wy), false);
 
     // Live rubber-band for the wall path tool (no drag involved).
     if (activeTool === 'wall' && wallPathRef.current.length > 0) {
