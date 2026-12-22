@@ -9,7 +9,7 @@
 // mvr-spec.md, Stand 81a5e8e).
 import assert from 'node:assert/strict';
 import type { Fixture, PlacedFixture } from '../src/types.ts';
-import { buildSceneDescription } from '../src/core/mvrExport.ts';
+import { buildMvr, buildSceneDescription } from '../src/core/mvrExport.ts';
 
 const mkType = (id: string, name: string): Fixture => ({
   id, name, manufacturer: 'ETC',
@@ -204,11 +204,16 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
 
   // UnitNumber: „Integer", genau einmal. Der Planer laesst Text zu („F1"), und
   // ein Leser, der die Zahl liest, verwirft daran die ganze Datei (pymvr: int()).
+  // Ohne eine eindeutige Zahl steht 0 da, wie im Beispiel der Spezifikation,
+  // und nicht die Kanalnummer (hier 7): die hat niemand als Unit eingetragen.
   for (const [eingabe, soll] of [
     ['12', '12'], ['F1', '1'], ['12a', '12'], ['  3 ', '3'],
-    ['1.2', '7'], ['Links', '7'], ['', '7'], [undefined, '7'], ['99999999999999999999999', '7'],
+    ['1.2', '0'], ['LX1-5', '0'], ['Links', '0'], ['', '0'], ['  ', '0'], [undefined, '0'], ['0', '0'],
+    ['99999999999999999999999', '0'],
   ] as const) assert.deepEqual(feld(rigMit(eingabe), 'UnitNumber'), [soll], `UnitNumber aus ${JSON.stringify(eingabe)}`);
-  assert.match(rigMit('F1'), /<Fixture name="F1 Source Four 26"/, 'der geschriebene Name der Lampe ging verloren');
+  for (const label of ['F1', 'Links', 'LX1-5']) {
+    assert.ok(rigMit(label).includes(`<Fixture name="${label} Source Four 26"`), 'der geschriebene Name der Lampe ging verloren');
+  }
 
   // FixtureIDNumeric: „Integer", Anzahl 1 — der Zahlenteil der FixtureID (Anhang A).
   assert.deepEqual(feld(rigMit('F1'), 'FixtureID'), ['7']);
@@ -251,4 +256,68 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
   assert.match(krumm, /<Layer name="Show"/);
   assert.equal(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u.test(krumm), false, 'in XML verbotene Zeichen in der Datei');
   console.log('✓ MVR-Felder: UnitNumber und FixtureIDNumeric sind Zahlen, GDTFMode kennt den Modus, eingetragene Adressen und der Zweck stehen in der Datei, nur erlaubte Zeichen');
+}
+
+// ── Nichts erfinden: Adresse und Fixture-ID ──────────────────────────────────
+//
+// Fehlte die Adresse oder der Kanal, stand die Nummer in der Liste an ihrer
+// Stelle. Die vierte Lampe lag damit auf Adresse 4, auch wenn dort laengst eine
+// andere haengt, und der Datei sah man nicht an, dass es keine Angabe ist.
+{
+  interface Eintrag { adressen: string[]; behaelter: number; id: string; numerisch: string }
+  const lies = (fs: PlacedFixture[]): Eintrag[] =>
+    [...buildSceneDescription(fs, [], 'Patch').matchAll(/<Fixture [\s\S]*?<\/Fixture>/g)].map(([x]) => ({
+      adressen: [...x.matchAll(/<Address\b[^>]*>([^<]*)</g)].map((m) => m[1]),
+      behaelter: x.match(/<Addresses\b/g)?.length ?? 0,
+      id: /<FixtureID>([^<]*)</.exec(x)?.[1] ?? 'fehlt',
+      numerisch: /<FixtureIDNumeric>([^<]*)</.exec(x)?.[1] ?? 'fehlt',
+    }));
+  const lampe = (id: string, extra: Partial<PlacedFixture>): PlacedFixture =>
+    ({ ...place(id, s4, 1), channel: undefined, universe: undefined, dmxAddress: undefined, ...extra });
+
+  // „Addresses: 0 or 1" (Tabelle 26). Ungepatcht heisst: das Element fehlt ganz.
+  // Eine 0, wie Vectorworks sie schreibt, und ein leeres <Address> liest pymvr
+  // als Adresse 1; das waere wieder eine erfundene.
+  const patch: Array<[string, Partial<PlacedFixture>, string | null]> = [
+    ['ungepatcht', {}, null],
+    ['nur Universe', { universe: 2 }, null],
+    ['nur Adresse', { dmxAddress: 7 }, null],
+    ['gepatcht', { universe: 2, dmxAddress: 7 }, '519'],
+    // Was es nicht gibt, wird nicht verrechnet: 1/600 waere sonst 2/88.
+    ['Adresse 0', { universe: 1, dmxAddress: 0 }, null],
+    ['Adresse 513', { universe: 1, dmxAddress: 513 }, null],
+    ['Universe 0', { universe: 0, dmxAddress: 5 }, null],
+    ['keine ganze Zahl', { universe: 1, dmxAddress: 1.5 }, null],
+  ];
+  const gelesen = lies(patch.map(([id, extra]) => lampe(id, extra)));
+  assert.equal(gelesen.length, patch.length);
+  patch.forEach(([was, , soll], i) => {
+    assert.deepEqual(gelesen[i].adressen, soll == null ? [] : [soll], `${was}: Adresse in der Datei`);
+    assert.equal(gelesen[i].behaelter, soll == null ? 0 : 1, `${was}: <Addresses>`);
+  });
+
+  // Ohne Kanal: eine Nummer, die kein Kanal im Plan traegt. Lampe 2 und 5
+  // haetten ihre Listennummer bekommen, und die 2 und die 5 sind vergeben.
+  const kanaele = [5, undefined, 2, 40, undefined, 40];
+  const ids = lies(kanaele.map((channel, i) => lampe(`k${i}`, { channel })));
+  // Die 40 steht zweimal im Plan, also auch zweimal in der Datei.
+  assert.deepEqual(ids.map((e) => e.id), ['5', '41', '2', '40', '42', '40']);
+  assert.deepEqual(ids.map((e) => e.numerisch), ids.map((e) => e.id), 'FixtureID und FixtureIDNumeric laufen auseinander');
+  // Kanal 0 ist eingetragen und bleibt; unsinnig hohe Kanaele machen die
+  // naechste Nummer nicht unbrauchbar.
+  assert.deepEqual(lies([0, undefined].map((channel, i) => lampe(`n${i}`, { channel }))).map((e) => e.id), ['0', '1']);
+  const hoch = lies([1e300, undefined, undefined].map((channel, i) => lampe(`h${i}`, { channel }))).map((e) => e.numerisch);
+  assert.deepEqual(hoch.slice(1), ['1', '2']);
+
+  // Viele: jede zweite Lampe ohne Kanal, die Kanaele laufen rueckwaerts.
+  const viele = Array.from({ length: 3000 }, (_, i) => lampe(`v${i}`, i % 2 ? {} : { channel: 1500 - i / 2 }));
+  const nummern = lies(viele);
+  assert.equal(new Set(nummern.map((e) => e.numerisch)).size, viele.length, 'eine vergebene Nummer kommt doppelt vor');
+  viele.forEach((f, i) => { if (f.channel != null) assert.equal(nummern[i].id, String(f.channel)); });
+  assert.ok(nummern.every((e) => /^\d+$/.test(e.numerisch) && e.id === e.numerisch));
+
+  // Berechnet, nicht gewuerfelt: derselbe Plan ergibt dieselben Bytes.
+  const kopie = JSON.parse(JSON.stringify(viele)) as PlacedFixture[];
+  assert.deepEqual(buildMvr(viele, [], 'Patch', 'p1'), buildMvr(kopie, [], 'Patch', 'p1'), 'derselbe Plan ergab andere Bytes');
+  console.log('✓ MVR erfindet nichts: ohne Adresse kein <Addresses>, ohne Kanal eine freie Nummer hinter dem hoechsten Kanal');
 }

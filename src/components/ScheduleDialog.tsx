@@ -123,6 +123,8 @@ const verdictText = (t: (k: string, de: string) => string, v: PreflightVerdict):
 
 const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
   switch (kind) {
+    case 'addresses': return t('sch.exp.omit.addresses', 'fixture(s) without a DMX address');
+    case 'channels': return t('sch.exp.omit.channels', 'fixture(s) without a channel');
     case 'trusses': return t('sch.exp.omit.trusses', 'truss(es)');
     case 'groups': return t('sch.exp.omit.groups', 'group(s)');
     case 'gels': return t('sch.exp.omit.gels', 'fixture(s) with gel');
@@ -136,9 +138,11 @@ const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind):
 
 const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
   switch (kind) {
+    case 'addresses': return t('sch.exp.omitNote.addresses', 'The file gives them no address either. Enter a universe (from 1) and an address (1 to 512), or patch them in the other program.');
+    case 'channels': return t('sch.exp.omitNote.channels', 'MVR needs a number for every fixture. These get free numbers after your highest channel.');
     case 'trusses': return t('sch.exp.omitNote.trusses', 'This export only holds the fixtures. The trusses are not in the file.');
     case 'rotations': return t('sch.exp.omitNote.rotations', 'The file says where a fixture hangs and where it points, not how its body is turned around the beam. Turn oval beams and barn doors again in the other program.');
-    case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number gets the fixture ID. The full label stays at the start of the name.');
+    case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number becomes 0. The full label stays at the start of the name.');
     case 'groups': return t('sch.exp.omitNote.groups', 'The MVR format has no groups. Take the group sheet (CSV) along to rebuild them at the console in minutes.');
     case 'gels': return t('sch.exp.omitNote.gels', 'Gels are not in the MVR file. Use the colour list (CSV) for them.');
     case 'notes': return t('sch.exp.omitNote.notes', 'Work notes stay in your own project on purpose and go into no foreign-format export.');

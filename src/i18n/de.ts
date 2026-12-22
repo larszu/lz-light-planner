@@ -817,7 +817,9 @@ export const de: Record<string, string> = {
     'Lampen mit Positionen & Patch – öffnet in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.',
   'sch.exp.mvrTurned':
     'Ältere Exporte zeigten die Bühne spiegelverkehrt. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import auf die richtige Seite.',
+  'sch.exp.omit.addresses': 'Lampe(n) ohne DMX-Adresse',
   'sch.exp.omit.cables': 'Kabelweg(e)',
+  'sch.exp.omit.channels': 'Lampe(n) ohne Kanal',
   'sch.exp.omit.circuits': 'Kreis(e)',
   'sch.exp.omit.gels': 'Lampe(n) mit Folie',
   'sch.exp.omit.groups': 'Gruppe(n)',
@@ -825,8 +827,12 @@ export const de: Record<string, string> = {
   'sch.exp.omit.rotations': 'gedrehte Lampe(n)',
   'sch.exp.omit.trusses': 'Traverse(n)',
   'sch.exp.omit.units': 'Lampe(n) mit anderer Unit-Nummer',
+  'sch.exp.omitNote.addresses':
+    'Auch in der Datei steht keine. Trage Universe (ab 1) und Adresse (1 bis 512) ein oder patche sie im anderen Programm.',
   'sch.exp.omitNote.cables':
     'MVR hat keine Kabel — nimm die Kabelliste (CSV) mit; die Wege stehen dort mit Länge und Stecker.',
+  'sch.exp.omitNote.channels':
+    'MVR verlangt für jede Lampe eine Nummer. Diese bekommen freie Nummern hinter deinem höchsten Kanal.',
   'sch.exp.omitNote.circuits':
     'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
   'sch.exp.omitNote.gels':
@@ -840,7 +846,7 @@ export const de: Record<string, string> = {
   'sch.exp.omitNote.trusses':
     'MVR bildet hier nur die Lampen ab — die Traversen sind nicht in der Datei.',
   'sch.exp.omitNote.units':
-    'MVR nimmt nur eine ganze Zahl: Aus F1 wird 1, und ein Text ohne eindeutige Zahl bekommt die Fixture-ID. Der volle Text steht vorn im Namen.',
+    'MVR nimmt nur eine ganze Zahl: Aus F1 wird 1, und ein Text ohne eindeutige Zahl wird 0. Der volle Text steht vorn im Namen.',
   'sch.exp.schedule': 'Instrument Schedule (CSV)',
   'sch.exp.scheduleNote': 'Patch, Position, Gel & Zweck je Leuchte – für Tabellenkalkulation.',
   'sch.exp.shop': 'Bestellliste (CSV)',

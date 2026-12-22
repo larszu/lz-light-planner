@@ -41,7 +41,7 @@ import type { FixtureGroup, PlacedFixture, Truss } from '../types';
 import {
   DEFAULT_TEMPLATE, type PhaseTemplate, circuitLabel, distributionFor,
 } from './powerDistribution';
-import { unitNumberChanges } from './mvrExport';
+import { mvrAddress, unitNumberChanges } from './mvrExport';
 import { cableRuns } from './rigCables';
 
 /** Was auf dem Blatt steht, wo eine Gruppe keinen Namen bekommen hat. */
@@ -150,7 +150,7 @@ export function groupTable(
 // ─── Was der MVR-Export NICHT mitnimmt ─────────────────────────────────────
 
 export type OmissionKind =
-  | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
+  | 'addresses' | 'channels' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
 
 /** Den Satz dazu bildet der Dialog (`omissionNote`): er steht in der Sprache des Nutzers. */
 export interface MvrOmission {
@@ -180,6 +180,14 @@ export function mvrOmissions(
   template: PhaseTemplate = DEFAULT_TEMPLATE,
 ): MvrOmission[] {
   const out: MvrOmission[] = [];
+
+  // Zuerst der Patch: eine Lampe ohne Adresse bleibt am Pult dunkel. Beide Male
+  // stand bis hierher die Listennummer in der Datei, ohne ein Wort.
+  const ohneAdresse = fixtures.filter((f) => mvrAddress(f) == null).length;
+  if (ohneAdresse > 0) out.push({ kind: 'addresses', count: ohneAdresse });
+
+  const ohneKanal = fixtures.filter((f) => f.channel == null).length;
+  if (ohneKanal > 0) out.push({ kind: 'channels', count: ohneKanal });
 
   if (trusses.length > 0) {
     out.push({ kind: 'trusses', count: trusses.length });

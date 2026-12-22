@@ -49,6 +49,7 @@ import {
   mvrOmissions,
   resolveGroups,
 } from '../src/core/fixtureGroups.ts';
+import { buildSceneDescription } from '../src/core/mvrExport.ts';
 import { de } from '../src/i18n/de.ts';
 import type { FixtureGroup, PlacedFixture, Truss } from '../src/types.ts';
 
@@ -194,6 +195,21 @@ const traversen: Truss[] = [
   for (const [unit, soll] of [
     [undefined, undefined], ['', undefined], [' 12 ', undefined], ['F1', 1], ['12a', 1], ['1-5', 1], ['Links', 1], ['007', 1],
   ] as const) assert.equal(mit({ unitNumber: unit }, 'units'), soll, `Unit-Nummer ${JSON.stringify(unit)}`);
+
+  // Ohne DMX-Adresse zaehlt auch, wer nur die Haelfte eingetragen hat oder
+  // eine, die es nicht gibt: in der Datei steht dann keine.
+  for (const [universe, dmxAddress, soll] of [
+    [undefined, undefined, 1], [2, undefined, 1], [undefined, 7, 1], [1, 600, 1], [0, 5, 1], [2, 7, undefined],
+  ] as const) assert.equal(mit({ universe, dmxAddress }, 'addresses'), soll, `Universe ${universe}, Adresse ${dmxAddress}`);
+  // Ohne Kanal bekommt die Lampe eine Nummer. Kanal 0 ist eingetragen.
+  for (const [channel, soll] of [[undefined, 1], [0, undefined], [12, undefined]] as const) {
+    assert.equal(mit({ channel }, 'channels'), soll, `Kanal ${channel}`);
+  }
+  assert.equal(nach('addresses')?.count, 4);
+  assert.equal(nach('channels')?.count, 1, 'f4 hat keinen Kanal');
+  // Gezaehlt wird, was in der Datei steht, und nicht nach einer zweiten Regel.
+  const xml = buildSceneDescription(rig, [], 'Show');
+  assert.equal(xml.match(/<Fixture /g)!.length - (xml.match(/<Address /g)?.length ?? 0), nach('addresses')?.count);
 
   // Jede Meldung sagt etwas, und zwar mehr als ein Wort.
   for (const kind of [...o.map((x) => x.kind), 'rotations', 'units']) assert.ok(satz(kind).length > 30, `${kind}: keine Begruendung`);
