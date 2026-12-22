@@ -491,7 +491,7 @@ export const fixtureLibrary: Fixture[] = [
   datasheetUrl: 'https://www.martin.com/en/products/mac-aura-xip',
     wattage: 340, lumens: 6000, beamAngle: 6.3, fieldAngle: 8.8,
     beamShape: 'circular', beamRatioWH: 1, lensType: 'zoom', zoomRange: [6.3, 35.3],
-    colorTemp: 0, weight: 8.95, mountType: 'yoke', ipRating: 'IP65' },
+    colorTemp: 0, weight: 8.95, mountType: 'yoke', ipRating: 'IP54' },
   { id: 'elation-fuze-max-profile', name: 'Fuze Max Profile', manufacturer: 'Elation', category: 'moving-spot',
   datasheetUrl: 'https://www.elationlighting.com/fuze-max-profile',
     wattage: 307, lumens: 8200, beamAngle: 10, fieldAngle: 10,
