@@ -220,6 +220,18 @@ under `public/brand/` are the outlines from the Brand Kit 2.0 — never retyped.
 The header shows the signet without its tally dot, because the Save button
 already carries the one red of that view.
 
+**Updates.** *Help → Check for updates…* looks for a new release; the app looks
+at every start only after you switch that on in the dialog. It names the new
+version and opens the release page. It loads and starts no installer on the Mac,
+in the portable Windows version and in any unsigned Windows build, which today
+is every Windows build. The in-app installer path unlocks only when
+`publisherName` is in the packaged `app-update.yml` (electron-builder writes it
+when it signs) and Windows confirms the signature of the loaded file, once after
+loading and once before starting it (`electron/signatur.cjs`); then loading and
+installing are two more steps, each with its own button. The manifest itself is
+not signed yet (#196). `release.yml` uploads `latest.yml` and `latest-mac.yml`
+and fails if they do not match the built files (`scripts/release-manifest.mjs`).
+
 **Data folder.** Release files are named `LZ-Light-Planner-*`. The packaged
 app stores projects, stock and settings in the folder `Light Planner` under the
 system's app-data directory; `electron/main.cjs` pins it independently of the

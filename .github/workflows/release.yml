@@ -31,8 +31,10 @@ jobs:
         include:
           - os: windows-latest
             script: dist:win
+            manifest: latest.yml
           - os: macos-latest
             script: dist:mac
+            manifest: latest-mac.yml
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -112,6 +114,15 @@ jobs:
           # electron-builder 26 wuerde die Ad-hoc-Identitaet damit uebergehen.
         run: npm run ${{ matrix.script }}
 
+      # Die App liest `latest.yml` / `latest-mac.yml` und prueft den Installer
+      # gegen die SHA-512 darin. Fehlt das Manifest oder passt es nicht zu den
+      # Dateien daneben, faende die App kein Update oder lehnte es ab.
+      - name: Check update manifest
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          node scripts/release-manifest.mjs release "${TAG#v}" "${{ matrix.manifest }}"
+
       - name: Upload artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -120,6 +131,8 @@ jobs:
             release/*.exe
             release/*.zip
             release/*.dmg
+            release/*.blockmap
+            release/latest*.yml
           if-no-files-found: error
 
   release:
@@ -146,3 +159,5 @@ jobs:
             artifacts/*.exe
             artifacts/*.zip
             artifacts/*.dmg
+            artifacts/*.blockmap
+            artifacts/latest*.yml

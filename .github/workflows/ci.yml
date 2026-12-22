@@ -410,6 +410,11 @@ jobs:
       - name: Projektnummer aus dem Projektmarker
         run: npm run projektmarker:check
 
+      # #196: pruefen, laden und installieren sind drei Schritte, jeder mit
+      # eigener Zustimmung. Gefahren gegen einen nachgebauten Updater.
+      - name: Updates nur nach Zustimmung
+        run: npm run updates:check
+
       - name: Jeder Pruef-Lauf steht auch im Workflow
         run: npm run ci:complete
       - name: Build (inkl. Type-Check)

@@ -1,7 +1,7 @@
 // Die Bruecken zwischen Oberflaeche und Hauptprozess: das Token der
-// Geraetebibliothek und der DMX-Eingang. Der Renderer bekommt einzelne Aufrufe, keinen Zugriff auf
-// ipcRenderer selbst — sonst koennte jeder Code im Fenster beliebige Kanaele
-// ansprechen. Laeuft sandboxed; `require('electron')` ist dort erlaubt.
+// Geraetebibliothek, der DMX-Eingang und die Updates. Der Renderer bekommt
+// einzelne Aufrufe, keinen Zugriff auf ipcRenderer selbst — sonst koennte jeder
+// Code im Fenster beliebige Kanaele ansprechen. Laeuft sandboxed; `require('electron')` ist dort erlaubt.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('lightPlannerSecrets', {
@@ -25,5 +25,17 @@ contextBridge.exposeInMainWorld('lightPlannerDmx', {
     const h = (_e, data, from) => cb(data, from);
     ipcRenderer.on('dmx-in:packet', h);
     return () => ipcRenderer.removeListener('dmx-in:packet', h);
+  },
+});
+
+contextBridge.exposeInMainWorld('lightPlannerUpdates', {
+  check: () => ipcRenderer.invoke('updates:check'),
+  download: () => ipcRenderer.invoke('updates:download'),
+  install: () => ipcRenderer.invoke('updates:install'),
+  openRelease: (version) => ipcRenderer.invoke('updates:open-release', version),
+  onEvent: (cb) => {
+    const h = (_e, ereignis) => cb(ereignis);
+    ipcRenderer.on('updates:event', h);
+    return () => ipcRenderer.removeListener('updates:event', h);
   },
 });
