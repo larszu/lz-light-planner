@@ -6,6 +6,7 @@ import DiffView from './DiffView';
 import Icon from './Icon';
 import type { IconName } from './Icon';
 import { useTranslation } from '../i18n';
+import type { Translate } from '../core/text';
 
 export interface LogEntry { time: number; label: string }
 export interface Step { count: number; label: string }
@@ -23,12 +24,11 @@ interface Props {
 }
 
 type Tab = 'protokoll' | 'undo' | 'diff';
-// Modulebene, also ohne Hook: jeder Reiter traegt seinen Schluessel mit und
-// wird beim Rendern uebersetzt.
-const TABS: { id: Tab; key: string; label: string; icon: IconName }[] = [
-  { id: 'protokoll', key: 'dlg.chg.tabLog', label: 'Protokoll', icon: 'tag' },
-  { id: 'undo', key: 'dlg.chg.tabUndo', label: 'Rückgängig-Schritte', icon: 'undo' },
-  { id: 'diff', key: 'dlg.chg.tabDiff', label: 'Seit letzter Version', icon: 'layers' },
+// Modulebene, also ohne Hook: jeder Reiter bekommt `t` beim Rendern.
+const TABS: { id: Tab; label: (t: Translate) => string; icon: IconName }[] = [
+  { id: 'protokoll', label: (t) => t('dlg.chg.tabLog', 'Log'), icon: 'tag' },
+  { id: 'undo', label: (t) => t('dlg.chg.tabUndo', 'Undo steps'), icon: 'undo' },
+  { id: 'diff', label: (t) => t('dlg.chg.tabDiff', 'Since last version'), icon: 'layers' },
 ];
 
 /** Gebietsschema statt fester de-DE-Formatierung: 14:05:31 gegen 2:05:31 PM. */
@@ -48,9 +48,9 @@ const ChangesDialog: React.FC<Props> = ({ log, undoSteps, redoSteps, currentDoc,
   const [label, setLabel] = useState('');
 
   const latest: ProjectVersion | undefined = versionsFor(projectId)[0];
-  const diff = latest ? diffProjects(latest.doc, currentDoc) : null;
+  const diff = latest ? diffProjects(latest.doc, currentDoc, t) : null;
   const aktiv = TABS.find((x) => x.id === tab)!;
-  const activeLabel = t(aktiv.key, aktiv.label);
+  const activeLabel = aktiv.label(t);
 
   const protokoll = (
     log.length === 0 ? <div className="tool-empty">{t('dlg.chg.noLog', 'Nothing has happened in this session yet.')}</div> : (
@@ -129,7 +129,7 @@ const ChangesDialog: React.FC<Props> = ({ log, undoSteps, redoSteps, currentDoc,
           <nav className="tool-nav">
             {TABS.map((reiter) => (
               <button key={reiter.id} className={tab === reiter.id ? 'on' : ''} onClick={() => setTab(reiter.id)}>
-                <Icon name={reiter.icon} size={16} /><span>{t(reiter.key, reiter.label)}</span>
+                <Icon name={reiter.icon} size={16} /><span>{reiter.label(t)}</span>
                 {reiter.id === 'diff' && diff && diff.total + diff.unnamed.length > 0 && <span className="nav-badge warn">{diff.total + diff.unnamed.length}</span>}
               </button>
             ))}

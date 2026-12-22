@@ -28,6 +28,7 @@ import {
   type VenueExchangeFloorPlan,
   type VenueExchangePerson,
 } from '../avplan/floorplan/venueExchange.ts';
+import { format, sourceText, type Translate } from './text.ts';
 
 export {
   VENUE_EXCHANGE_KIND,
@@ -237,29 +238,29 @@ function collectPersonForeign(
 // ───────────────────────────────────────────────────────────────────────────
 
 /** Wirft, wenn das Feld keine endliche Zahl ist. */
-const zahl = (o: Record<string, unknown>, feld: string, wo: string): void => {
+const zahl = (t: Translate, o: Record<string, unknown>, feld: string, wo: string): void => {
   if (!Number.isFinite(o[feld])) {
-    throw new Error(`${wo}: Feld „${feld}" ist keine endliche Zahl.`);
+    throw new Error(format(t('file.venue.number', '{where}: field "{field}" is not a finite number.'), { where: wo, field: feld }));
   }
 };
 
 /** Wirft, wenn das Feld kein nicht-leerer Text ist. */
-const text = (o: Record<string, unknown>, feld: string, wo: string): void => {
+const text = (t: Translate, o: Record<string, unknown>, feld: string, wo: string): void => {
   if (typeof o[feld] !== 'string' || (o[feld] as string).trim() === '') {
-    throw new Error(`${wo}: Feld „${feld}" fehlt oder ist leer.`);
+    throw new Error(format(t('file.venue.text', '{where}: field "{field}" is missing or empty.'), { where: wo, field: feld }));
   }
 };
 
-const objekt = (roh: unknown, wo: string): Record<string, unknown> => {
+const objekt = (t: Translate, roh: unknown, wo: string): Record<string, unknown> => {
   if (!roh || typeof roh !== 'object' || Array.isArray(roh)) {
-    throw new Error(`${wo}: kein Objekt.`);
+    throw new Error(format(t('file.venue.object', '{where}: not an object.'), { where: wo }));
   }
   return roh as Record<string, unknown>;
 };
 
-const liste = (roh: unknown, wo: string): unknown[] => {
+const liste = (t: Translate, roh: unknown, wo: string): unknown[] => {
   if (roh === undefined) return [];
-  if (!Array.isArray(roh)) throw new Error(`${wo}: kein Array.`);
+  if (!Array.isArray(roh)) throw new Error(format(t('file.venue.array', '{where}: not an array.'), { where: wo }));
   return roh;
 };
 
@@ -272,9 +273,9 @@ const liste = (roh: unknown, wo: string): unknown[] => {
  * angekommen ist. Ohne sie waere die Uebernahme ein Rueckschritt: `venue: 42`
  * und Personen ohne Koordinaten kaemen wieder durch.
  */
-export function parseVenueExchange(text_: string): VenueExchange {
+export function parseVenueExchange(text_: string, t: Translate = sourceText): VenueExchange {
   const data = parseVenueExchangeSchema(text_);
-  pruefeVenue(data.venue);
+  pruefeVenue(data.venue, t);
   return data;
 }
 
@@ -283,40 +284,40 @@ export function parseVenueExchange(text_: string): VenueExchange {
  * benutzt. Exportiert, weil `parseAvPlan` denselben Block trägt und ihn
  * bisher überhaupt nicht ansah.
  */
-export function pruefeVenue(roh: unknown): void {
-  const v = objekt(roh, 'venue');
-  text(v, 'name', 'venue');
+export function pruefeVenue(roh: unknown, t: Translate = sourceText): void {
+  const v = objekt(t, roh, 'venue');
+  text(t, v, 'name', 'venue');
   for (const feld of ['widthM', 'heightM'] as const) {
-    if (v[feld] !== undefined) zahl(v, feld, 'venue');
+    if (v[feld] !== undefined) zahl(t, v, feld, 'venue');
   }
 
-  liste(v.persons, 'venue.persons').forEach((roh_, i) => {
+  liste(t, v.persons, 'venue.persons').forEach((roh_, i) => {
     const wo = `venue.persons[${i}]`;
-    const p = objekt(roh_, wo);
-    text(p, 'id', wo);
-    for (const feld of ['x', 'y', 'height'] as const) zahl(p, feld, wo);
+    const p = objekt(t, roh_, wo);
+    text(t, p, 'id', wo);
+    for (const feld of ['x', 'y', 'height'] as const) zahl(t, p, feld, wo);
   });
 
-  liste(v.walls, 'venue.walls').forEach((roh_, i) => {
+  liste(t, v.walls, 'venue.walls').forEach((roh_, i) => {
     const wo = `venue.walls[${i}]`;
-    const w = objekt(roh_, wo);
-    text(w, 'id', wo);
-    for (const feld of ['x1', 'y1', 'x2', 'y2', 'height'] as const) zahl(w, feld, wo);
+    const w = objekt(t, roh_, wo);
+    text(t, w, 'id', wo);
+    for (const feld of ['x1', 'y1', 'x2', 'y2', 'height'] as const) zahl(t, w, feld, wo);
   });
 
-  liste(v.stageObjects, 'venue.stageObjects').forEach((roh_, i) => {
+  liste(t, v.stageObjects, 'venue.stageObjects').forEach((roh_, i) => {
     const wo = `venue.stageObjects[${i}]`;
-    const o = objekt(roh_, wo);
-    text(o, 'id', wo);
-    for (const feld of ['x', 'y', 'width'] as const) zahl(o, feld, wo);
+    const o = objekt(t, roh_, wo);
+    text(t, o, 'id', wo);
+    for (const feld of ['x', 'y', 'width'] as const) zahl(t, o, feld, wo);
   });
 
   if (v.floorPlan !== undefined) {
-    const fp = objekt(v.floorPlan, 'venue.floorPlan');
-    text(fp, 'src', 'venue.floorPlan');
+    const fp = objekt(t, v.floorPlan, 'venue.floorPlan');
+    text(t, fp, 'src', 'venue.floorPlan');
     for (const feld of ['naturalWidth', 'naturalHeight', 'widthMeters', 'heightMeters',
       'offsetX', 'offsetY', 'opacity'] as const) {
-      zahl(fp, feld, 'venue.floorPlan');
+      zahl(t, fp, feld, 'venue.floorPlan');
     }
   }
 }

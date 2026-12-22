@@ -91,14 +91,14 @@ const FixtureEditor: React.FC<Props> = ({ onSave, onCancel, initial }) => {
   };
 
   const handleExtract = async () => {
-    if (!aiText.trim()) { setAiError('Bitte Datenblatt-Text oder Modellname einfügen.'); return; }
-    if (!aiKey.trim()) { setAiError('Bitte Anthropic API-Schlüssel eingeben.'); return; }
+    if (!aiText.trim()) { setAiError(t('fx.ai.noText', 'Please paste the data sheet text or a model name.')); return; }
+    if (!aiKey.trim()) { setAiError(t('fx.ai.noKey', 'Please enter an Anthropic API key.')); return; }
     setAiLoading(true); setAiError(null);
     try {
       // Use the host's AI service when it provides one (e.g. Cable-Planner's
       // multi-provider aiSuggestions + keychain); else the direct browser call.
       const extract = host.extractDatasheet ?? extractFixtureSpecs;
-      const { fields, verification } = await extract(aiText, { apiKey: aiKey.trim(), model: aiModel });
+      const { fields, verification } = await extract(aiText, { apiKey: aiKey.trim(), model: aiModel, t });
       applyExtracted(fields);
       setAiVerification(verification);
     } catch (e) {
@@ -199,7 +199,7 @@ const FixtureEditor: React.FC<Props> = ({ onSave, onCancel, initial }) => {
                   placeholder={t('fx.aiKey', 'Anthropic API key (sk-ant-…)')}
                 />
                 <select value={aiModel} onChange={(e) => setAiModel(e.target.value)}>
-                  {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label(t)}</option>)}
                 </select>
                 <button type="button" className="primary" disabled={aiLoading} onClick={handleExtract}>
                   {aiLoading ? t('fx.aiExtracting', 'Extracting…') : t('fx.aiExtract', 'Extract data')}

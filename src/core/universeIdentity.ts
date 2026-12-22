@@ -42,6 +42,8 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
+
 /** Welches Protokoll die Universe-Zahlen dieses Plans meinen. */
 export type DmxProtocol = 'artnet' | 'sacn';
 
@@ -102,7 +104,7 @@ export function artnetPortAddress(parts: ArtnetParts): number | null {
 }
 
 /** Was auf dem Blatt steht, wo sich eine Lesart nicht bilden lässt. */
-export const NO_READING = 'nicht darstellbar';
+export const noReading = (t: Translate = sourceText): string => t('sch.uni.noReading', 'not possible');
 
 /**
  * Die Art-Net-Lesart einer Zahl, so wie sie am Gateway steht.
@@ -111,14 +113,14 @@ export const NO_READING = 'nicht darstellbar';
  * Bedienoberflächen der Nodes, und genau ihr Fehlen ist „the classic patch
  * error".
  */
-export const artnetReading = (n: number): string => {
+export const artnetReading = (n: number, t: Translate = sourceText): string => {
   const p = artnetParts(n);
-  return p ? `${p.net}:${p.subnet}:${p.universe}` : NO_READING;
+  return p ? `${p.net}:${p.subnet}:${p.universe}` : noReading(t);
 };
 
 /** Die sACN-Lesart: die flache Zahl, aber nur wo sie eine sein kann. */
-export const sacnReading = (n: number): string =>
-  (Number.isInteger(n) && n >= SACN_MIN && n <= SACN_MAX ? String(n) : NO_READING);
+export const sacnReading = (n: number, t: Translate = sourceText): string =>
+  (Number.isInteger(n) && n >= SACN_MIN && n <= SACN_MAX ? String(n) : noReading(t));
 
 /**
  * Wie die Zahl im gewählten Protokoll heisst — und wie sie im anderen hiesse.
@@ -146,17 +148,27 @@ export interface UniverseReading {
   problem: string | null;
 }
 
-export function universeReading(value: number, protocol: DmxProtocol): UniverseReading {
+export function universeReading(
+  value: number,
+  protocol: DmxProtocol,
+  t: Translate = sourceText,
+): UniverseReading {
   const other: DmxProtocol = protocol === 'artnet' ? 'sacn' : 'artnet';
-  const lesart = (p: DmxProtocol): string => (p === 'artnet' ? artnetReading(value) : sacnReading(value));
+  const lesart = (p: DmxProtocol): string => (p === 'artnet' ? artnetReading(value, t) : sacnReading(value, t));
 
   let problem: string | null = null;
   if (!Number.isInteger(value)) {
-    problem = 'Keine ganze Zahl — ein Universe ist keine Nachkommastelle.';
+    problem = t('sch.uni.notWhole', 'Not a whole number — a universe has no decimals.');
   } else if (protocol === 'artnet' && (value < ARTNET_MIN || value > ARTNET_MAX)) {
-    problem = `Art-Net kennt nur Port-Adressen von ${ARTNET_MIN} bis ${ARTNET_MAX} (Net 0-127, Sub-Net 0-15, Universe 0-15).`;
+    problem = format(
+      t('sch.uni.artnetRange', 'Art-Net only has port addresses from {min} to {max} (Net 0-127, Sub-Net 0-15, Universe 0-15).'),
+      { min: ARTNET_MIN, max: ARTNET_MAX },
+    );
   } else if (protocol === 'sacn' && (value < SACN_MIN || value > SACN_MAX)) {
-    problem = `sACN kennt nur Universes von ${SACN_MIN} bis ${SACN_MAX}.`;
+    problem = format(
+      t('sch.uni.sacnRange', 'sACN only has universes from {min} to {max}.'),
+      { min: SACN_MIN, max: SACN_MAX },
+    );
   }
 
   return {
@@ -194,13 +206,16 @@ export const readingsDiverge = (value: number): boolean =>
 export function universeReadings(
   values: readonly (number | undefined)[],
   protocol: DmxProtocol,
+  t: Translate = sourceText,
 ): UniverseReading[] {
   const zahlen = [...new Set(values.filter((v): v is number => v !== undefined))];
   zahlen.sort((a, b) => a - b);
-  return zahlen.map((v) => universeReading(v, protocol));
+  return zahlen.map((v) => universeReading(v, protocol, t));
 }
 
-export const UNIVERSE_HEADERS = ['Universe', 'Art-Net (Net:Sub:Uni)', 'sACN', 'Hinweis'] as const;
+export const universeHeaders = (t: Translate = sourceText): string[] => [
+  t('doc.universe', 'Universe'), 'Art-Net (Net:Sub:Uni)', 'sACN', t('sch.uni.note', 'Note'),
+];
 
 /** Was in der Hinweis-Spalte steht, wo es nichts zu sagen gibt. */
 export const NO_NOTE = '—';
@@ -214,15 +229,16 @@ export const NO_NOTE = '—';
  */
 export function universeTable(
   readings: readonly UniverseReading[],
+  t: Translate = sourceText,
 ): { header: string[]; rows: (string | number)[][] } {
   return {
-    header: [...UNIVERSE_HEADERS],
+    header: universeHeaders(t),
     rows: readings.map((r) => [
       r.value,
-      artnetReading(r.value),
-      sacnReading(r.value),
+      artnetReading(r.value, t),
+      sacnReading(r.value, t),
       r.problem ?? (readingsDiverge(r.value)
-        ? 'Ab hier lesen Art-Net und sACN verschieden — am Node stimmen Net und Sub-Net nicht mehr mit 0.'
+        ? t('sch.uni.divergeNote', 'From here on Art-Net and sACN read differently — at the node, Net and Sub-Net are no longer 0.')
         : NO_NOTE),
     ]),
   };

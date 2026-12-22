@@ -44,6 +44,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import type { FieldChange } from './diff';
 import { modeOf } from './patch';
@@ -217,7 +218,7 @@ export function parseAddress(text: string): { universe: number; address: number 
  * Toleranz mit Ansage: unbekannte Spalten werden benannt statt geschluckt,
  * unlesbare Felder ergeben eine Warnung mit Zeilennummer statt einer Null.
  */
-export function parseConsolePatch(text: string): ConsolePatchParse {
+export function parseConsolePatch(text: string, t: Translate = sourceText): ConsolePatchParse {
   const warnings: PatchWarning[] = [];
   // Hier stand einmal ein eigenes Entfernen der Byte-Order-Mark. Es war
   // WIRKUNGSLOS: `splitLine` trimmt jedes Feld, und `String.trim()` zählt
@@ -228,14 +229,14 @@ export function parseConsolePatch(text: string): ConsolePatchParse {
   const zeilen = text.split(/\r?\n/);
   const kopfIndex = zeilen.findIndex((z) => z.trim().length > 0);
   if (kopfIndex < 0) {
-    return { rows: [], mapping: [], ignored: [], delimiter: '', warnings: [{ line: 0, message: 'Die Datei ist leer.' }] };
+    return { rows: [], mapping: [], ignored: [], delimiter: '', warnings: [{ line: 0, message: t('sch.return.w.empty', 'The file is empty.') }] };
   }
 
   const delimiter = detectDelimiter(zeilen[kopfIndex]);
   if (!delimiter) {
     return {
       rows: [], mapping: [], ignored: [], delimiter: '',
-      warnings: [{ line: kopfIndex + 1, message: 'Kein Trennzeichen gefunden — das sieht nicht nach einem Patch-Export aus.' }],
+      warnings: [{ line: kopfIndex + 1, message: t('sch.return.w.delimiter', 'No separator found — this does not look like a patch export.') }],
     };
   }
 
@@ -251,7 +252,7 @@ export function parseConsolePatch(text: string): ConsolePatchParse {
     if (belegt.has(treffer)) {
       // Zwei Spalten mit derselben Bedeutung: die zweite wird NICHT still
       // genommen. Welche gemeint ist, weiß nur der Mensch.
-      warnings.push({ line: kopfIndex + 1, message: `Zweite Spalte "${h}" mit derselben Bedeutung — es gilt die erste.` });
+      warnings.push({ line: kopfIndex + 1, message: format(t('sch.return.w.second', 'Second column "{name}" with the same meaning — the first one counts.'), { name: h }) });
       ignored.push(h);
       return;
     }
@@ -260,7 +261,7 @@ export function parseConsolePatch(text: string): ConsolePatchParse {
   });
 
   if (!belegt.has('channel')) {
-    warnings.push({ line: kopfIndex + 1, message: 'Keine Kanal-Spalte gefunden. Ohne Kanalnummer lässt sich nichts zuordnen.' });
+    warnings.push({ line: kopfIndex + 1, message: t('sch.return.w.noChannel', 'No channel column found. Nothing can be matched without a channel number.') });
   }
 
   const spalte = (m: ColumnMapping[], c: PatchColumn): number | undefined =>
@@ -283,7 +284,7 @@ export function parseConsolePatch(text: string): ConsolePatchParse {
       const s = (felder[iChannel] ?? '').trim();
       if (s) {
         if (/^\d+$/.test(s)) row.channel = Number(s);
-        else warnings.push({ line, message: `Kanal "${s}" ist keine Zahl — die Zeile bleibt unzugeordnet.` });
+        else warnings.push({ line, message: format(t('sch.return.w.channel', 'Channel "{value}" is not a number — the row stays unmatched.'), { value: s }) });
       }
     }
     if (iAddress !== undefined) {
@@ -291,7 +292,7 @@ export function parseConsolePatch(text: string): ConsolePatchParse {
       if (s) {
         const a = parseAddress(s);
         if (a) { row.universe = a.universe; row.address = a.address; }
-        else warnings.push({ line, message: `Adresse "${s}" ist weder "1/25" noch eine Zahl — nicht gelesen.` });
+        else warnings.push({ line, message: format(t('sch.return.w.address', 'Address "{value}" is neither "1/25" nor a number — not read.'), { value: s }) });
       }
     }
     if (iLabel !== undefined) { const s = (felder[iLabel] ?? '').trim(); if (s) row.label = s; }
@@ -320,19 +321,21 @@ export type ReturnKind =
   /** Ohne Kanalnummer: nicht zuzuordnen, aber auch nicht zu verschweigen. */
   | 'no-channel';
 
-export const RETURN_KIND_LABEL: Readonly<Record<ReturnKind, string>> = {
-  changed: 'geändert',
-  unchanged: 'unverändert',
-  'only-in-console': 'nur am Pult',
-  'only-in-plan': 'nur im Plan',
-  'ambiguous-channel': 'Kanal mehrfach belegt',
-  'no-channel': 'ohne Kanalnummer',
+export const returnKindLabel = (kind: ReturnKind, t: Translate = sourceText): string => {
+  switch (kind) {
+    case 'changed': return t('sch.return.changed', 'changed');
+    case 'unchanged': return t('sch.return.unchanged', 'unchanged');
+    case 'only-in-console': return t('sch.return.onlyConsole', 'console only');
+    case 'only-in-plan': return t('sch.return.onlyPlan', 'plan only');
+    case 'ambiguous-channel': return t('sch.return.ambiguous', 'channel used more than once');
+    case 'no-channel': return t('sch.return.noChannel', 'no channel number');
+  }
 };
 
 /** Was auf dem Blatt steht, wo eine Seite nichts hat. */
-export const NOT_PATCHED = 'nicht gepatcht';
-export const NO_LABEL = 'ohne Beschriftung';
-export const NOT_COMPARED = 'nicht verglichen';
+export const notPatched = (t: Translate = sourceText): string => t('sch.return.notPatched', 'not patched');
+export const noLabel = (t: Translate = sourceText): string => t('sch.return.noLabel', 'no label');
+export const notCompared = (t: Translate = sourceText): string => t('sch.return.notCompared', 'not compared');
 
 export interface PatchReturnEntry {
   kind: ReturnKind;
@@ -357,8 +360,8 @@ export interface PatchReturn {
   counts: Record<ReturnKind, number>;
 }
 
-const adresse = (universe?: number, address?: number): string =>
-  address === undefined ? NOT_PATCHED : `${universe ?? 1}/${address}`;
+const adresse = (t: Translate, universe?: number, address?: number): string =>
+  address === undefined ? notPatched(t) : `${universe ?? 1}/${address}`;
 
 const planLabel = (f: PlacedFixture): string =>
   f.purpose?.trim() || f.unitNumber?.trim() || f.fixture.name;
@@ -375,6 +378,7 @@ const planLabel = (f: PlacedFixture): string =>
 export function patchReturn(
   fixtures: readonly PlacedFixture[],
   parse: ConsolePatchParse,
+  t: Translate = sourceText,
 ): PatchReturn {
   const hatTyp = parse.mapping.some((m) => m.column === 'type');
   const hatLabel = parse.mapping.some((m) => m.column === 'label');
@@ -404,7 +408,7 @@ export function patchReturn(
     if (r.channel === undefined) {
       zaehle({
         kind: 'no-channel',
-        label: r.label ?? NO_LABEL,
+        label: r.label ?? noLabel(t),
         differences: [],
         line: r.line,
       });
@@ -427,11 +431,11 @@ export function patchReturn(
         zaehle({
           kind: 'only-in-console',
           channel: kanal,
-          label: r.label ?? NO_LABEL,
+          label: r.label ?? noLabel(t),
           line: r.line,
           differences: [
-            { field: 'Adresse', from: NOT_PATCHED, to: adresse(r.universe, r.address) },
-            { field: 'Typ', from: NOT_PATCHED, to: r.type ?? NOT_COMPARED },
+            { field: t('doc.address', 'Address'), from: notPatched(t), to: adresse(t, r.universe, r.address) },
+            { field: t('doc.type', 'Type'), from: notPatched(t), to: r.type ?? notCompared(t) },
           ],
         });
       }
@@ -444,8 +448,8 @@ export function patchReturn(
           channel: kanal,
           label: planLabel(f),
           differences: [
-            { field: 'Adresse', from: adresse(f.universe, f.dmxAddress), to: NOT_PATCHED },
-            { field: 'Typ', from: f.fixture.name, to: NOT_PATCHED },
+            { field: t('doc.address', 'Address'), from: adresse(t, f.universe, f.dmxAddress), to: notPatched(t) },
+            { field: t('doc.type', 'Type'), from: f.fixture.name, to: notPatched(t) },
           ],
         });
       }
@@ -458,9 +462,13 @@ export function patchReturn(
       zaehle({
         kind: 'ambiguous-channel',
         channel: kanal,
-        label: `Kanal ${kanal}`,
+        label: format(t('doc.channelN', 'Channel {n}'), { n: kanal }),
         differences: [
-          { field: 'Einträge', from: `${imPlan.length} im Plan`, to: `${amPult.length} am Pult` },
+          {
+            field: t('sch.return.entries', 'Entries'),
+            from: format(t('sch.return.nInPlan', '{n} in the plan'), { n: imPlan.length }),
+            to: format(t('sch.return.nAtConsole', '{n} at the console'), { n: amPult.length }),
+          },
         ],
       });
       continue;
@@ -472,14 +480,14 @@ export function patchReturn(
     const differences: FieldChange[] = [];
 
     if (hatAdresse) {
-      const von = adresse(f.universe, f.dmxAddress);
-      const nach = adresse(r.universe, r.address);
-      if (von !== nach) differences.push({ field: 'Adresse', from: von, to: nach });
+      const von = adresse(t, f.universe, f.dmxAddress);
+      const nach = adresse(t, r.universe, r.address);
+      if (von !== nach) differences.push({ field: t('doc.address', 'Address'), from: von, to: nach });
     }
     if (hatTyp && r.type) {
       if (normText(r.type) !== normText(f.fixture.name)
         && normText(r.type) !== normText(`${f.fixture.manufacturer} ${f.fixture.name}`)) {
-        differences.push({ field: 'Typ', from: f.fixture.name, to: r.type });
+        differences.push({ field: t('doc.type', 'Type'), from: f.fixture.name, to: r.type });
       }
     }
     if (hatModus && r.mode) {
@@ -488,15 +496,15 @@ export function patchReturn(
       // — sonst faellt genau der Fall durch, in dem der Plan gar nichts
       // weiss und das Pult sehr wohl.
       const m = modeOf(f);
-      const von = m ? m.name : NOT_COMPARED;
+      const von = m ? m.name : notCompared(t);
       if (!m || normText(r.mode) !== normText(m.name)) {
-        differences.push({ field: 'Modus', from: von, to: r.mode });
+        differences.push({ field: t('doc.mode', 'Mode'), from: von, to: r.mode });
       }
     }
     if (hatLabel && r.label) {
       const von = planLabel(f);
       if (normText(r.label) !== normText(von)) {
-        differences.push({ field: 'Beschriftung', from: von, to: r.label });
+        differences.push({ field: t('doc.label', 'Label'), from: von, to: r.label });
       }
     }
 
@@ -524,20 +532,23 @@ export function patchReturn(
 export const returnFindings = (r: PatchReturn): PatchReturnEntry[] =>
   r.entries.filter((e) => e.kind !== 'unchanged');
 
-export const RETURN_HEADERS = ['Kanal', 'Was', 'Bezeichnung', 'Feld', 'Im Plan', 'Am Pult'] as const;
+export const returnHeaders = (t: Translate = sourceText): string[] => [
+  t('doc.channel', 'Channel'), t('sch.return.what', 'What'), t('sch.return.label', 'Name'),
+  t('sch.return.field', 'Field'), t('sch.return.inPlan', 'In the plan'), t('sch.return.atConsole', 'At the console'),
+];
 
 /** Der Rückweg als Tabelle — eine Zeile je Unterschied. */
-export function returnTable(r: PatchReturn): { header: string[]; rows: (string | number)[][] } {
+export function returnTable(r: PatchReturn, t: Translate = sourceText): { header: string[]; rows: (string | number)[][] } {
   const rows: (string | number)[][] = [];
   for (const e of returnFindings(r)) {
     const kanal = e.channel ?? '';
     if (e.differences.length === 0) {
-      rows.push([kanal, RETURN_KIND_LABEL[e.kind], e.label, '', '', '']);
+      rows.push([kanal, returnKindLabel(e.kind, t), e.label, '', '', '']);
       continue;
     }
     for (const d of e.differences) {
-      rows.push([kanal, RETURN_KIND_LABEL[e.kind], e.label, d.field, d.from, d.to]);
+      rows.push([kanal, returnKindLabel(e.kind, t), e.label, d.field, d.from, d.to]);
     }
   }
-  return { header: [...RETURN_HEADERS], rows };
+  return { header: returnHeaders(t), rows };
 }

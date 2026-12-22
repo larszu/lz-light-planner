@@ -36,6 +36,7 @@
 
 import type { DocumentStamp } from '../core/documentStamp';
 import { stampLine } from '../core/documentStamp';
+import type { Translate } from '../core/text';
 
 export interface PdfTable {
   header: string[];
@@ -49,6 +50,8 @@ export interface PdfTableOptions {
   subtitle?: string;
   /** Stand-Angabe nach ADR-004; steht in der Fusszeile jeder Seite. */
   stamp?: DocumentStamp;
+  /** Uebersetzer fuer die Stand-Zeile; ohne ihn steht sie auf Englisch. */
+  t?: Translate;
 }
 
 /* ── Seitenmasse (Punkt, 72 dpi) ──────────────────────────────────────────*/
@@ -209,7 +212,7 @@ export function tableToPdfBlob(table: PdfTable, opts: PdfTableOptions): Blob {
   objekt(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>')
   objekt(5, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>')
 
-  const fuss = opts.stamp ? stampLine(opts.stamp) : ''
+  const fuss = opts.stamp ? stampLine(opts.stamp, opts.t) : ''
 
   seiten.forEach((seite, si) => {
     const ops: string[] = []

@@ -4,7 +4,7 @@ import { versionsFor, saveVersion, deleteVersion, type ProjectVersion } from '..
 import { diffProjects } from '../core/diff';
 import { parseAvPlan } from '../core/avplan';
 import {
-  CATEGORY_LABEL, KIND_LABEL, MERGE_REFUSAL_LABEL, SIDE_LABEL, applyMerge, mergePlan, openCount,
+  applyMerge, mergeCategoryLabel, mergeKindLabel, mergePlan, mergeRefusalLabel, sideLabel, openCount,
   type MergeEntry, type MergePlan, type MergeSide,
 } from '../core/rigMerge';
 import DiffView from './DiffView';
@@ -30,7 +30,7 @@ const VersionDialog: React.FC<Props> = ({ projectId, projectName, currentDoc, on
 
   const onSave = () => {
     try {
-      const v = saveVersion(projectId, label, currentDoc);
+      const v = saveVersion(projectId, label, currentDoc, t);
       setLabel('');
       refresh();
       setSelectedId(v.id);
@@ -84,7 +84,7 @@ const VersionDialog: React.FC<Props> = ({ projectId, projectName, currentDoc, on
   };
 
   const selected = versions.find((v) => v.id === selectedId) ?? null;
-  const diff = selected ? diffProjects(selected.doc, currentDoc) : null;
+  const diff = selected ? diffProjects(selected.doc, currentDoc, t) : null;
   // Datumsformat folgt der Oberflaechensprache — hart 'de-DE' haette in der
   // englischen Fassung weiter das deutsche Format gezeigt.
   const fmt = (iso: string) =>
@@ -153,7 +153,7 @@ const VersionDialog: React.FC<Props> = ({ projectId, projectName, currentDoc, on
                       leser.onload = () => {
                         setPlan(null); setTheirDoc(null); setOtherName(datei.name);
                         try {
-                          const avplan = parseAvPlan(String(leser.result ?? ''));
+                          const avplan = parseAvPlan(String(leser.result ?? ''), t);
                           const licht = avplan.domains.lighting as ProjectData | undefined;
                           if (!licht) {
                             // Benannt, nicht stumm: eine .avplan ohne
@@ -162,8 +162,8 @@ const VersionDialog: React.FC<Props> = ({ projectId, projectName, currentDoc, on
                             setMergeError(t('merge.noLighting', 'This file carries no lighting domain \u2014 there is nothing to merge.'));
                             return;
                           }
-                          const p = mergePlan(selected.doc, currentDoc, licht);
-                          if ('refusal' in p) { setMergeError(MERGE_REFUSAL_LABEL[p.refusal]); return; }
+                          const p = mergePlan(selected.doc, currentDoc, licht, t);
+                          if ('refusal' in p) { setMergeError(mergeRefusalLabel(p.refusal, t)); return; }
                           setMergeError(null); setTheirDoc(licht); setPlan(p);
                         } catch (err) {
                           setMergeError(err instanceof Error ? err.message : String(err));
@@ -205,10 +205,10 @@ const VersionDialog: React.FC<Props> = ({ projectId, projectName, currentDoc, on
                         {plan.entries.map((e: MergeEntry) => (
                           <tr key={`${e.category}:${e.id}`} className={e.kind === 'conflict' ? 'sev-warning' : undefined}>
                             <td>
-                              {KIND_LABEL[e.kind]}
-                              {e.side ? ` (${SIDE_LABEL[e.side]})` : ''}
+                              {mergeKindLabel(e.kind, t)}
+                              {e.side ? ` (${sideLabel(e.side, t)})` : ''}
                             </td>
-                            <td>{CATEGORY_LABEL[e.category]}: {e.label}</td>
+                            <td>{mergeCategoryLabel(e.category, t)}: {e.label}</td>
                             <td>
                               {e.fields.length === 0
                                 ? '—'

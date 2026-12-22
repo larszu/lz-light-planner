@@ -36,21 +36,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  addNote,
-  fixtureLabel,
-  groupNotes,
-  normalizeWorkNotes,
-  notesFor,
-  openNotes,
-  removeNote,
-  sameTarget,
-  staleNotes,
-  toggleNote,
-  workNotesTable,
+  addNote, fixtureLabel as fixtureLabelVon, groupNotes as groupNotesVon, normalizeWorkNotes,
+  notesFor, openNotes, removeNote, sameTarget, staleNotes, toggleNote,
+  workNotesTable as workNotesTableVon
 } from '../src/core/workNotes.ts';
 import { buildMvr } from '../src/core/mvrExport.ts';
 import { toVenueExchange } from '../src/core/venueExchange.ts';
 import type { PlacedFixture, Truss, WorkNote } from '../src/types.ts';
+import { aufDeutsch } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const fixtureLabel = aufDeutsch(fixtureLabelVon, 1);
+const groupNotes = aufDeutsch(groupNotesVon, 3);
+const workNotesTable = aufDeutsch(workNotesTableVon, 3);
 
 const lampe = (id: string, channel?: number): PlacedFixture =>
   ({

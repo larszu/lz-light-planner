@@ -43,14 +43,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  CIRCUIT_AMPS, CIRCUIT_HEADERS, DEFAULT_TEMPLATE, MAINS_VOLTAGE, OUTLETS_PER_DISTRO,
-  PHASE_HEADERS, PHASE_LABEL, TEMPLATE_LABEL, TEMPLATE_PHASES, circuitByFixture, circuitLabel,
-  circuitTable, distributionFor, distributionPlan, parseCircuitLabel, phaseTable, plugOrder,
-  type PhaseTemplate,
+  CIRCUIT_AMPS, circuitHeaders, DEFAULT_TEMPLATE, MAINS_VOLTAGE, OUTLETS_PER_DISTRO, phaseHeaders,
+  PHASE_LABEL, templateLabel, TEMPLATE_PHASES, circuitByFixture, circuitLabel,
+  circuitTable as circuitTableVon, distributionFor, distributionPlan, parseCircuitLabel,
+  phaseTable as phaseTableVon, plugOrder, type PhaseTemplate
 } from '../src/core/powerDistribution.ts';
 import { CIRCUIT_WATTS, circuitBreakdown, computePower } from '../src/core/patch.ts';
-import { rigCheck } from '../src/core/rigCheck.ts';
+import { rigCheck as rigCheckVon } from '../src/core/rigCheck.ts';
 import type { FixtureCategory, PlacedFixture } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const CIRCUIT_HEADERS = circuitHeaders(tDe);
+const PHASE_HEADERS = phaseHeaders(tDe);
+const TEMPLATE_LABEL = new Proxy({} as Record<string, string>, { get: (_, v) => templateLabel(v as never, tDe) });
+const circuitTable = aufDeutsch(circuitTableVon, 1);
+const phaseTable = aufDeutsch(phaseTableVon, 1);
+const rigCheck = aufDeutsch(rigCheckVon, 3);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -337,7 +346,7 @@ const kreise = (n: number, watt = 1000) =>
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
   const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
-  assert.match(dialog, /preflight\(fixtures, trusses, dmxProtocol, phaseTemplate\)/,
+  assert.match(dialog, /preflight\(fixtures, trusses, dmxProtocol, phaseTemplate, t\)/,
     'die Pruefung bekommt die Vorlage nicht');
   assert.match(dialog, /distributionFor\(fixtures, phaseTemplate\)/,
     'das Blatt rechnet die Verteilung nicht aus');
