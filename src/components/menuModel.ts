@@ -70,6 +70,7 @@ export interface MenuBarProps {
    *  Flaeche. */
   onOpenInventory: () => void;
   onOpenDmxIn: () => void;
+  onOpenLux: () => void;
 }
 
 export interface MenuItem {
@@ -136,6 +137,7 @@ export function buildMenus(p: MenuBarProps, t: Uebersetzen): MenuGroup[] {
       // ueber allem, was dort sonst haette stehen koennen.
       { label: t('menu.inventory', 'Inventory / stock…'), onClick: p.onOpenInventory },
       { label: t('menu.dmxIn', 'DMX input (Art-Net / sACN)…'), onClick: p.onOpenDmxIn },
+      { label: t('menu.lux', 'Lux acceptance…'), onClick: p.onOpenLux },
       { label: t('menu.floorPlan', 'Import floor plan (JPG/PNG/PDF)…'), onClick: p.onUploadFloorPlan },
     ] },
     { id: 'view', label: t('menu.view', 'View'), items: [

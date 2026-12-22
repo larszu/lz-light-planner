@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
-import type { PlacedFixture, Shape, Tool, Fixture, FloorPlan, ViewMode, Person, StageElement, ProjectMeta, ProjectData, FixtureGroup, Truss, Wall, Ceiling, Scene, SceneFixtureState, Layers, LayerKey, CameraView, FloorMaterial, SunSettings , WorkNote, WorkNoteTarget } from './types';
+import type { PlacedFixture, Shape, Tool, Fixture, FloorPlan, ViewMode, Person, StageElement, ProjectMeta, ProjectData, FixtureGroup, Truss, Wall, Ceiling, Scene, SceneFixtureState, Layers, LayerKey, CameraView, FloorMaterial, SunSettings, LuxSeries, WorkNote, WorkNoteTarget } from './types';
 import { DEFAULT_FLOOR } from './core/surfaceTextures';
 import { addNote, normalizeWorkNotes, removeNote, toggleNote } from './core/workNotes';
 import { DEFAULT_PROTOCOL, type DmxProtocol } from './core/universeIdentity';
@@ -26,6 +26,8 @@ import ScaleDialog from './components/ScaleDialog';
 import PlotExportDialog, { type PlotExportWahl } from './components/PlotExportDialog';
 import ScheduleDialog from './components/ScheduleDialog';
 import DmxInputDialog from './components/DmxInputDialog';
+import LuxAcceptanceDialog from './components/LuxAcceptanceDialog';
+import { normalizeLuxSeries } from './core/luxAcceptance';
 import { applyLive } from './core/dmxLive';
 import { useDmxLive } from './store/dmxLiveStore';
 import { autoPatch, findPatchConflicts } from './core/patch';
@@ -273,6 +275,12 @@ const App: React.FC = () => {
   // BEDARF 71 — Arbeits-Notizen aus der Probe. Sie gehoeren in die EIGENE
   // Projektdatei, nicht in die Show-Datei eines Pults (cue-note #11/#7).
   const [workNotes, setWorkNotes] = useState<WorkNote[]>([]);
+  // Lux-Abnahme (#195). `luxPlaceId` ist die Messreihe, fuer die der naechste
+  // Klick im Plan einen Punkt setzt.
+  const [luxSeries, setLuxSeries] = useState<LuxSeries[]>([]);
+  const [luxOpen, setLuxOpen] = useState(false);
+  const [luxPlaceId, setLuxPlaceId] = useState<string | undefined>();
+  const closeLux = useCallback(() => setLuxOpen(false), []);
   // BEDARF 147 — wie die Universe-Zahlen dieses Plans zu lesen sind. Am
   // PROJEKT, nicht an der Leuchte: die Zahl an der Leuchte ist richtig, sie
   // war nur unbestimmt. Voreinstellung `sacn`, weil `autoPatch` flach ab 1
@@ -379,7 +387,7 @@ const App: React.FC = () => {
 
   // Escape cancels a pending placement and leaves plan-edit modes.
   useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPlanMode('none'); setFixtureToPlace(null); } };
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPlanMode('none'); setFixtureToPlace(null); setActiveTool((v) => (v === 'luxpoint' ? 'select' : v)); } };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
   }, []);
@@ -514,6 +522,13 @@ const App: React.FC = () => {
     setCameras((prev) => [...prev, cam]);
     setSelectedIds(new Set([cam.id]));
   }, [pushHistory]);
+  const handleAddLuxPoint = useCallback((x: number, y: number) => {
+    setLuxSeries((prev) => prev.map((r) => (r.id === luxPlaceId
+      ? { ...r, points: [...r.points, { id: uid('luxp'), name: `P${r.points.length + 1}`, x, y, z: r.points[r.points.length - 1]?.z ?? 0, readings: [] }] }
+      : r)));
+    setActiveTool('select');
+    setLuxOpen(true);
+  }, [luxPlaceId]);
   const handleMoveCamera = useCallback((id: string, x: number, y: number) => {
     pushHistoryThrottled();
     setCameras((prev) => prev.map((c) => (c.id === id ? { ...c, x, y } : c)));
@@ -876,6 +891,7 @@ const App: React.FC = () => {
       // BEDARF 71 — nur schreiben, wenn es welche gibt: ein leeres Feld in
       // jeder Datei waere Ballast (dieselbe Regel wie bei den Fremd-Domaenen).
       ...(workNotes.length > 0 ? { workNotes } : {}),
+      ...(luxSeries.length > 0 ? { luxSeries } : {}),
       cameras,
       layers,
       floor,
@@ -903,7 +919,7 @@ const App: React.FC = () => {
     } catch (err) {
       window.alert(`${t('app.saveFailed', 'Could not save the project:')}\n${err instanceof Error ? err.message : err}`);
     }
-  }, [fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, projectId]);
+  }, [fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, luxSeries, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, projectId]);
 
   const handleLoadProject = useCallback((data: ProjectData, keepId?: string) => {
     historyRef.current = [];
@@ -928,6 +944,7 @@ const App: React.FC = () => {
     setCeilings(data.ceilings ?? []);
     setScenes(data.scenes ?? []);
     setWorkNotes(normalizeWorkNotes(data.workNotes));
+    setLuxSeries(normalizeLuxSeries(data.luxSeries));
     // BEDARF 147 — fehlt die Angabe, gilt die Vorgabe. NICHT das zuletzt
     // Eingestellte: sonst laege die Lesart am Rechner statt an der Datei, und
     // dieselbe Datei hiesse bei zwei Leuten zweierlei.
@@ -1033,6 +1050,7 @@ const App: React.FC = () => {
           // BEDARF 71 — die .avplan ist die EIGENE Datei-Familie der Suite,
           // nicht die Show-Datei eines Pults. Hier gehoeren die Notizen hin.
           ...(workNotes.length > 0 ? { workNotes } : {}),
+          ...(luxSeries.length > 0 ? { luxSeries } : {}),
           floorPlan: floorPlan ? serializeFloorPlan(floorPlan) : undefined,
         } satisfies ProjectData,
         // Fremde Slots zuerst, damit ein gleichnamiger fremder Slot nie den
@@ -1044,7 +1062,7 @@ const App: React.FC = () => {
     });
     const safe = (projectMeta?.name || 'projekt').replace(/[^a-zA-Z0-9_-]+/g, '_');
     await host.saveProjectFile(JSON.stringify(avplan, null, 2), `${safe}.avplan`);
-  }, [floorPlan, persons, walls, stageElements, projectMeta, host, fixtures, shapes, customFixtures, fixtureGroups, trusses, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun]);
+  }, [floorPlan, persons, walls, stageElements, projectMeta, host, fixtures, shapes, customFixtures, fixtureGroups, trusses, ceilings, scenes, workNotes, luxSeries, dmxProtocol, phaseTemplate, cameras, layers, floor, sun]);
 
   const handleImportAvplan = useCallback(async () => {
     const res = await host.openProjectFile();
@@ -1470,6 +1488,7 @@ const App: React.FC = () => {
       meta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups,
       trusses, walls, ceilings, scenes, cameras, layers, floor, sun,
       ...(workNotes.length > 0 ? { workNotes } : {}),
+      ...(luxSeries.length > 0 ? { luxSeries } : {}),
       floorPlan: floorPlan ? serializeFloorPlan(floorPlan) : undefined,
       // ADR-005 — dritter Bauplatz fuer ein vollstaendiges ProjectData, und
       // der einzige, dem die Felder fehlten. Was hier gebaut wird, geht in den
@@ -1486,7 +1505,7 @@ const App: React.FC = () => {
         ? { personForeign: preservedPersonsRef.current }
         : {}),
     };
-  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan]);
+  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, luxSeries, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan]);
 
   // ── Project save/load to a real file (the host decides where) ──
   const handleSaveToFile = useCallback(async () => {
@@ -1500,6 +1519,7 @@ const App: React.FC = () => {
       fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups,
       trusses, walls, ceilings, scenes, cameras, layers, floor, sun,
       ...(workNotes.length > 0 ? { workNotes } : {}),
+      ...(luxSeries.length > 0 ? { luxSeries } : {}),
       floorPlan: floorPlan ? serializeFloorPlan(floorPlan) : undefined,
       // ADR-005 — Fremd-Domaenen gehoeren in die Datei, nicht nur in den Ref.
       ...foreignDomainsField(preservedDomainsRef.current),
@@ -1516,7 +1536,7 @@ const App: React.FC = () => {
     const saved = await host.saveProjectFile(JSON.stringify(data, null, 2), `${safe}.lightplan.json`);
     // Hat der Hauptprozess die Nummer aus `.lzm-projekt.json` in die Datei geschrieben, traegt sie auch der Plan.
     if (saved && saved.projectNumber && !meta.projectNumber?.trim()) setProjectMeta({ ...meta, projectNumber: saved.projectNumber });
-  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, host]);
+  }, [projectMeta, fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, workNotes, luxSeries, dmxProtocol, phaseTemplate, cameras, layers, floor, sun, floorPlan, host]);
 
   const handleLoadFromFile = useCallback(async () => {
     const res = await host.openProjectFile();
@@ -1741,6 +1761,8 @@ const App: React.FC = () => {
     }, projectMeta ?? null);
   }, [fixtures, shapes, persons, stageElements, customFixtures, fixtureGroups, trusses, walls, ceilings, scenes, cameras, layers, floor, floorPlan, projectMeta]);
 
+  const luxLight = useMemo(() => ({ fixtures, walls, ceilings, sun: resolvedSun }), [fixtures, walls, ceilings, resolvedSun]);
+
   return (
     <div className="app">
       <TopBar
@@ -1779,6 +1801,7 @@ const App: React.FC = () => {
         onUploadFloorPlan={handleUploadFloorPlan}
         onOpenSchedule={() => setScheduleOpen(true)}
         onOpenInventory={() => setInventoryOpen(true)}
+        onOpenLux={() => setLuxOpen(true)}
         onOpenDmxIn={() => setDmxInOpen(true)}
         onExport={handleExport}
         onExportPlot={handleExportPlot}
@@ -1884,6 +1907,8 @@ const App: React.FC = () => {
               onAddStagePolygon={handleAddStagePolygon}
               cameras={cameras}
               onAddCamera={handleAddCamera}
+              luxSeries={luxSeries}
+              onAddLuxPoint={handleAddLuxPoint}
               onMoveCamera={handleMoveCamera}
               onMoveCameraAim={handleMoveCameraAim}
               onAddTruss={handleAddTruss}
@@ -1971,6 +1996,11 @@ const App: React.FC = () => {
           {activeTool === 'camera' && viewMode === '2d' && (
             <div className="placing-hint">
               <Icon name="camera" size={13} /> <strong>{t('app.camera', 'Camera')}</strong>{t('app.cameraHint', ': click to place a camera · then set its target & field of view and use „Look through camera"')}
+            </div>
+          )}
+          {activeTool === 'luxpoint' && viewMode === '2d' && (
+            <div className="placing-hint">
+              <Icon name="heatmap" size={13} /> {t('lux.placeHint', 'Click the spot where you measure · ESC to cancel')}
             </div>
           )}
           {planMode === 'calibrate' && viewMode === '2d' && (
@@ -2131,6 +2161,20 @@ const App: React.FC = () => {
           onApplyToPlan={handleApplyLiveToPlan}
           onLocate={(ids) => { setSelectedIds(new Set(ids)); setViewMode('2d'); setDmxInOpen(false); }}
           onClose={() => setDmxInOpen(false)}
+        />
+      )}
+      {luxOpen && (
+        <LuxAcceptanceDialog
+          series={luxSeries}
+          scenes={scenes}
+          persons={persons}
+          light={luxLight}
+          projectName={projectMeta?.name ?? ''}
+          initialSeriesId={luxPlaceId}
+          onChange={setLuxSeries}
+          onPlaceInPlan={(id) => { setLuxPlaceId(id); setLuxOpen(false); setViewMode('2d'); setFixtureToPlace(null); setActiveTool('luxpoint'); }}
+          onExport={(blob, name) => { void host.exportFile(blob, name, { 'text/csv': ['.csv'] }); }}
+          onClose={closeLux}
         />
       )}
       {scheduleOpen && (

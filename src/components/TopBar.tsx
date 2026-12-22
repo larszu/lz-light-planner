@@ -56,6 +56,7 @@ interface Props {
   onOpenInventory: () => void;
   /** DMX-Eingang: Leuchten live aus Pult oder Software fahren. */
   onOpenDmxIn: () => void;
+  onOpenLux: () => void;
   onExport: (format: 'png' | 'jpg' | 'pdf') => void;
   onExportPlot: () => void;
   onNew: () => void;
@@ -118,6 +119,7 @@ const TopBar: React.FC<Props> = (p) => {
       onOpenSchedule: p.onOpenSchedule,
       onOpenInventory: p.onOpenInventory,
       onOpenDmxIn: p.onOpenDmxIn,
+      onOpenLux: p.onOpenLux,
       onViewModeChange: (v) => p.onSetMode(v),
       onToggleHeatMap: p.onToggleHeatMap,
       onToggleSnap: p.onToggleSnap,

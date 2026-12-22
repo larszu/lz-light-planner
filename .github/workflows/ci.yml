@@ -58,6 +58,10 @@ jobs:
       # meldete Erfolg, und der Bestand war beim naechsten Start weg.
       - name: Lager meldet einen gescheiterten Schreibvorgang
         run: npm run storage:check
+      # #195: geplantes gegen gemessenes Licht. Der Planwert muss der Wert der
+      # Heatmap sein, und keine Messung darf verloren gehen.
+      - name: Lux-Abnahme — geplant gegen gemessen
+        run: npm run lux:check
       - name: i18n — erreichbare Oberflaeche uebersetzt
         run: npm run i18n:check
       # Quellsprache (E-28): dieses Repo ist ENGLISCH-quellig, und das steht

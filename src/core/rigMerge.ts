@@ -185,6 +185,7 @@ function untouchedAreas(mine: ProjectData, theirs: ProjectData): string[] {
   if (da(mine.cameras, theirs.cameras)) out.push('Kamera-Blicke');
   if (da(mine.customFixtures, theirs.customFixtures)) out.push('eigene Gerätetypen');
   if (da(mine.workNotes, theirs.workNotes)) out.push('Arbeits-Notizen');
+  if (da(mine.luxSeries, theirs.luxSeries)) out.push('Lux-Abnahme');
   if (da(mine.fixtureGroups, theirs.fixtureGroups)) out.push('Gruppen');
   if (mine.floorPlan || theirs.floorPlan) out.push('Gebäudeplan');
   return out;
