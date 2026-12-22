@@ -14,6 +14,7 @@
 // ───────────────────────────────────────────────────────────────────────────
 import type { VenueExchange } from './venueExchange';
 import { pruefeVenue } from './venueExchange';
+import { format, sourceText, type Translate } from './text';
 
 export const AVPLAN_KIND = 'avplan' as const;
 export const AVPLAN_VERSION = 1 as const;
@@ -91,15 +92,15 @@ export function makeAvPlan(args: {
   };
 }
 
-export function parseAvPlan(text: string): AvPlan {
+export function parseAvPlan(text: string, t: Translate = sourceText): AvPlan {
   const data = JSON.parse(text) as Partial<AvPlan>;
   if (!data || data.kind !== AVPLAN_KIND) {
-    throw new Error('Keine gültige .avplan-Datei (kind != avplan).');
+    throw new Error(t('file.avplan.kind', 'Not a valid .avplan file (kind != avplan).'));
   }
   if (data.formatVersion !== AVPLAN_VERSION) {
-    throw new Error(`Nicht unterstützte .avplan-Version: ${data.formatVersion}`);
+    throw new Error(format(t('file.avplan.version', 'Unsupported .avplan version: {version}'), { version: String(data.formatVersion) }));
   }
-  if (!data.venue || !data.domains) throw new Error('.avplan ohne venue/domains.');
+  if (!data.venue || !data.domains) throw new Error(t('file.avplan.parts', '.avplan without venue/domains.'));
   // Defektformen-Sweep, Form `vertrag-nur-feldnamen`: bis hierher prüfte die
   // Funktion drei Namen und gab dann `data as AvPlan` zurück. `venue: 42`
   // kam durch — `!data.venue` ist für 42 falsch —, und eine Person ohne
@@ -107,9 +108,9 @@ export function parseAvPlan(text: string): AvPlan {
   // die Geometrie ein; in light in die Lichtrechnung, wo aus `undefined`
   // stillschweigend NaN wird. Geprüft wird er von derselben Stelle wie in
   // `.venue`, damit hier nicht die zweite Rechnung entsteht.
-  pruefeVenue(data.venue);
+  pruefeVenue(data.venue, t);
   if (typeof data.domains !== 'object' || Array.isArray(data.domains)) {
-    throw new Error('.avplan: domains ist kein Objekt.');
+    throw new Error(t('file.avplan.domains', '.avplan: domains is not an object.'));
   }
   return data as AvPlan;
 }
@@ -194,10 +195,13 @@ export const avPlanContentCount = (c: AvPlanCurrentContent): number =>
 export function avPlanImportWarning(
   hasLightingDomain: boolean,
   current: AvPlanCurrentContent,
+  t: Translate = sourceText,
 ): string | null {
   if (avPlanContentCount(current) === 0) return null;
-  const bestand = `${current.fixtures} Lampen, ${current.trusses} Trussen, ${current.scenes} Szenen`;
+  const bestand = format(t('file.avplan.content', '{fixtures} fixtures, {trusses} trusses, {scenes} scenes'), { 
+    fixtures: current.fixtures, trusses: current.trusses, scenes: current.scenes,
+   });
   return hasLightingDomain
-    ? `Diese .avplan ersetzt das offene Projekt (${bestand}). Nicht gespeicherte Änderungen gehen verloren. Fortfahren?`
-    : `Diese .avplan enthält KEINE Licht-Domäne. Der offene Lichtplan (${bestand}) wird durch einen leeren ersetzt. Fortfahren?`;
+    ? format(t('file.avplan.replace', 'This .avplan replaces the open project ({content}). Unsaved changes are lost. Continue?'), { content: bestand })
+    : format(t('file.avplan.empty', 'This .avplan holds NO lighting domain. The open light plan ({content}) is replaced by an empty one. Continue?'), { content: bestand });
 }

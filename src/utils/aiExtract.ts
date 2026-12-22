@@ -6,10 +6,12 @@
 // user can verify it against the datasheet before saving — the model is told
 // to quote the datasheet or explicitly flag an estimate.
 
+import { sourceText, type Translate } from '../core/text';
+
 export const AI_MODELS = [
-  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8 (genau)' },
-  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (schnell)' },
-  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 (günstig)' },
+  { id: 'claude-opus-4-8', label: (t: Translate) => t('fx.ai.accurate', 'Claude Opus 4.8 (accurate)') },
+  { id: 'claude-sonnet-4-6', label: (t: Translate) => t('fx.ai.fast', 'Claude Sonnet 4.6 (fast)') },
+  { id: 'claude-haiku-4-5', label: (t: Translate) => t('fx.ai.cheap', 'Claude Haiku 4.5 (low cost)') },
 ] as const;
 
 export interface ExtractedFields {
@@ -111,8 +113,9 @@ const TOOL = {
 
 export async function extractFixtureSpecs(
   datasheet: string,
-  opts: { apiKey: string; model: string },
+  opts: { apiKey: string; model: string; t?: Translate },
 ): Promise<ExtractResult> {
+  const t = opts.t ?? sourceText;
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -142,14 +145,14 @@ export async function extractFixtureSpecs(
       const body = await res.json();
       detail = body?.error?.message ? `${body.error.message}` : detail;
     } catch { /* ignore */ }
-    if (res.status === 401) throw new Error('API-Schlüssel ungültig (401). Bitte Schlüssel prüfen.');
-    if (res.status === 429) throw new Error('Rate-Limit erreicht (429). Bitte kurz warten und erneut versuchen.');
+    if (res.status === 401) throw new Error(t('fx.ai.badKey', 'API key not valid (401). Please check the key.'));
+    if (res.status === 429) throw new Error(t('fx.ai.rateLimit', 'Rate limit reached (429). Please wait a moment and try again.'));
     throw new Error(detail);
   }
 
   const data = await res.json();
   const toolBlock = (data.content ?? []).find((b: { type: string; name?: string }) => b.type === 'tool_use' && b.name === 'fixture_specs');
-  if (!toolBlock) throw new Error('Keine strukturierten Daten erhalten. Bitte erneut versuchen.');
+  if (!toolBlock) throw new Error(t('fx.ai.noData', 'No structured data received. Please try again.'));
 
   const input = toolBlock.input as ExtractedFields & { verification?: VerificationItem[] };
   const { verification = [], ...fields } = input;

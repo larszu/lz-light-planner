@@ -66,7 +66,7 @@ const ScenePanel: React.FC<Props> = ({
 
   // BEDARF 132 — DIE Reihenfolge. Panel und Blatt lesen dieselbe; zweimal
   // gerechnet zeigte das Panel eine andere als das Papier.
-  const ablauf = runningOrder(scenes);
+  const ablauf = runningOrder(scenes, t);
 
   /**
    * Die Szene, unter die das Einruecken haengen wuerde: die im Ablauf
@@ -137,7 +137,7 @@ const ScenePanel: React.FC<Props> = ({
                         onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setEditingId(null); }}
                       />
                     ) : (
-                      <button className="sp-name" onClick={() => onToggleScene(s.id)} title={active ? 'Szene ausschalten (vorherigen Look)' : 'Szene einschalten'}>
+                      <button className="sp-name" onClick={() => onToggleScene(s.id)} title={active ? t('scene.turnOff', 'Turn the scene off (back to the previous look)') : t('scene.turnOn', 'Turn the scene on')}>
                         <span className={`sp-dot ${active ? 'on' : ''}`} />
                         {s.name}
                       </button>

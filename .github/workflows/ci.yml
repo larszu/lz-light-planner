@@ -202,6 +202,9 @@ jobs:
       # wie ein sauberer Plan.
       - name: Vorflug-Pruefung faellt kein Urteil ohne Grundlage
         run: npm run preflight:check
+      # #152: Messpunkt, Abstandsquadrat und Blendenstufen gegen Handrechnung.
+      - name: Belichtungsmesser am Motiv
+        run: npm run meter:check
 
       # Bedarf 147 -- „Universe 2" heisst in sACN etwas anderes als in Art-Net,
       # wo dieselbe Zahl die Port-Address 0:0:2 ist; ab 16 laufen die beiden
