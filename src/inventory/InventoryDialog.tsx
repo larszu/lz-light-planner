@@ -16,6 +16,7 @@ import {
   type VorschauSorte,
 } from './importPreview';
 import type { InventoryItem } from './types';
+import { downloadBlob } from '../utils/fileSave';
 
 interface Props {
   onClose: () => void;
@@ -91,13 +92,7 @@ const InventoryDialog: React.FC<Props> = ({ onClose }) => {
 
   const doExport = () => {
     const json = serializeInventory(exportSnapshot(), { app: 'light-planner' });
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'lager.avinv.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    void downloadBlob(new Blob([json], { type: 'application/json' }), 'lager.avinv.json');
   };
 
   // E-15 (B-22): der Import ging über ein `window.confirm`, das „ERSETZEN?

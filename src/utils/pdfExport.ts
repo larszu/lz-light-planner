@@ -65,14 +65,6 @@ export function jpegToPdfBlob(
   return new Blob(chunks as BlobPart[], { type: 'application/pdf' });
 }
 
-export function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function downloadDataUrl(dataUrl: string, filename: string) {
-  const a = document.createElement('a');
-  a.href = dataUrl; a.download = filename; a.click();
-}
+// Eine Datei dem Nutzer geben steht in utils/fileSave.ts (`downloadBlob`,
+// `downloadDataUrl`): Browser, Electron und iPhone-App an einer Stelle. Hier
+// standen zwei Kopien, die niemand mehr aufrief.
