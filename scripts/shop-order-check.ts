@@ -64,19 +64,23 @@ const ohneKommentare = (rel: string): string =>
     .replace(/^[ \t]*\/\/.*$/gm, '');
 
 /**
- * Was der Nutzer liest, in beiden Sprachen: Englisch steht als Ausgangstext im
- * Dialog, Deutsch im Woerterbuch. Die Suite-Kopie setzt `dlg.` vor den
- * Schluessel. Bis hierher standen diese Saetze fest im Rechenmodul, und die
- * englische Oberflaeche zeigte sie auf Deutsch.
+ * Der Satz, den der Dialog fuer diesen Fall bildet, in beiden Sprachen: Englisch
+ * steht als Ausgangstext im Dialog, Deutsch im Woerterbuch. Bis hierher standen
+ * diese Saetze fest im Rechenmodul, und die englische Oberflaeche zeigte sie auf
+ * Deutsch.
+ *
+ * Gelesen wird der `case`-Zweig selbst. Eine Tabelle Fall → Schluessel hier im
+ * Test ordnete ein zweites Mal zu und bliebe gruen, wenn der Dialog zwei Zweige
+ * vertauscht.
  */
-const texte = (key: string): { de: string; en: string } => {
-  const m = [...ohneKommentare('../src/components/ScheduleDialog.tsx')
-    .matchAll(/\bt\('(?:dlg\.)?([\w.]+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === key);
-  const deutsch = Object.entries(de).find(([k]) => k === key || k === `dlg.${key}`)?.[1];
-  assert.ok(m && deutsch, `${key} fehlt im Dialog oder im Woerterbuch`);
-  assert.notEqual(m[2], deutsch, `${key}: beide Sprachen sind gleich`);
-  assert.doesNotMatch(m[2], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${key}: der englische Text ist deutsch`);
-  return { de: deutsch, en: m[2] };
+const satz = (funktion: string, fall: string): { de: string; en: string } => {
+  const rumpf = ohneKommentare('../src/components/ScheduleDialog.tsx').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+  const zweig = [...rumpf.matchAll(/case '([^']+)': return t\('([^']+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === fall);
+  const deutsch = zweig && Object.entries(de).find(([k]) => k === zweig[2])?.[1];
+  assert.ok(zweig && deutsch, `${funktion}: ${fall} fehlt im Dialog oder im Woerterbuch`);
+  assert.notEqual(zweig[3], deutsch, `${funktion}: ${fall} ist in beiden Sprachen gleich`);
+  assert.doesNotMatch(zweig[3], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${funktion}: der englische Text zu ${fall} ist deutsch`);
+  return { de: deutsch, en: zweig[3] };
 };
 
 const lampe = (id: string, modell = 'Source Four 26', hersteller = 'ETC', gel?: string[]): PlacedFixture => ({
@@ -243,9 +247,9 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
   assert.equal(luecken.length, 2, JSON.stringify(luecken));
   assert.deepEqual(luecken.map((g) => g.kind), ['gobos', 'infrastructure']);
   for (const g of luecken) assert.ok(g.message.length > 40, g.kind);
-  for (const name of Object.values(texte('sch.exp.shopGap.gobos'))) assert.match(name, /Gobo/i);
-  assert.match(texte('sch.exp.shopGap.infrastructure').de, /Infrastruktur/i);
-  assert.match(texte('sch.exp.shopGap.infrastructure').en, /Infrastructure/i);
+  for (const name of Object.values(satz('shopGapName', 'gobos'))) assert.match(name, /Gobo/i);
+  assert.match(satz('shopGapName', 'infrastructure').de, /Infrastruktur/i);
+  assert.match(satz('shopGapName', 'infrastructure').en, /Infrastructure/i);
   // Und die Gobo-Luecke ist GERECHNET: eine Leuchte, die das Feld fuehrt,
   // laesst sie verschwinden. Waere sie aufgezaehlt, stuende sie ewig da.
   const mitGobo = [{ ...n(1)[0], goboIds: ['g1'] } as unknown as PlacedFixture];

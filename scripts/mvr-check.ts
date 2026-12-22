@@ -287,6 +287,8 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
     ['Adresse 0', { universe: 1, dmxAddress: 0 }, null],
     ['Adresse 513', { universe: 1, dmxAddress: 513 }, null],
     ['Universe 0', { universe: 0, dmxAddress: 5 }, null],
+    ['Universe 63999', { universe: 63999, dmxAddress: 1 }, '32766977'],
+    ['Universe 64000', { universe: 64000, dmxAddress: 1 }, null],
     ['keine ganze Zahl', { universe: 1, dmxAddress: 1.5 }, null],
   ];
   const gelesen = lies(patch.map(([id, extra]) => lampe(id, extra)));
@@ -303,11 +305,21 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
   // Die 40 steht zweimal im Plan, also auch zweimal in der Datei.
   assert.deepEqual(ids.map((e) => e.id), ['5', '41', '2', '40', '42', '40']);
   assert.deepEqual(ids.map((e) => e.numerisch), ids.map((e) => e.id), 'FixtureID und FixtureIDNumeric laufen auseinander');
-  // Kanal 0 ist eingetragen und bleibt; unsinnig hohe Kanaele machen die
-  // naechste Nummer nicht unbrauchbar.
-  assert.deepEqual(lies([0, undefined].map((channel, i) => lampe(`n${i}`, { channel }))).map((e) => e.id), ['0', '1']);
-  const hoch = lies([1e300, undefined, undefined].map((channel, i) => lampe(`h${i}`, { channel }))).map((e) => e.numerisch);
-  assert.deepEqual(hoch.slice(1), ['1', '2']);
+  // Kanal 0 ist eingetragen und bleibt. Was keine ganze Zahl ab 0 ist, passt
+  // nicht in das Feld: aus 1.5 wuerde 1, und das ist die Nachbarlampe. Ab 1e9
+  // waere dahinter nichts mehr frei, und ab 1e21 stuende „1e+21" in der Datei,
+  // woran pymvr die ganze Datei verwirft.
+  for (const [eingetragen, soll] of [
+    [[0, undefined], ['0', '1']],
+    [[1, 1.5, 40.7, -0.5, -3, undefined], ['1', '2', '3', '4', '5', '6']],
+    [[1.5, 7, 7], ['8', '7', '7']],
+    [[999999999, 1e9, 1e21, undefined], ['999999999', '1000000000', '1000000001', '1000000002']],
+    [[1e300, undefined, NaN], ['1', '2', '3']],
+  ] as Array<[Array<number | undefined>, string[]]>) {
+    const eintraege = lies(eingetragen.map((channel, i) => lampe(`n${i}`, { channel })));
+    assert.deepEqual(eintraege.map((e) => e.id), soll, `Kanaele ${eingetragen.join(', ')}`);
+    assert.deepEqual(eintraege.map((e) => e.numerisch), soll, `Kanaele ${eingetragen.join(', ')}: FixtureIDNumeric`);
+  }
 
   // Viele: jede zweite Lampe ohne Kanal, die Kanaele laufen rueckwaerts.
   const viele = Array.from({ length: 3000 }, (_, i) => lampe(`v${i}`, i % 2 ? {} : { channel: 1500 - i / 2 }));

@@ -64,25 +64,23 @@ const ohneKommentare = (rel: string): string =>
     .replace(/^[ \t]*\/\/.*$/gm, '');
 
 /**
- * Was der Nutzer liest, in beiden Sprachen: Englisch steht als Ausgangstext im
- * Dialog, Deutsch im Woerterbuch. Die Suite-Kopie setzt `dlg.` vor den
- * Schluessel. Bis hierher standen diese Saetze fest im Rechenmodul, und die
- * englische Oberflaeche zeigte sie auf Deutsch.
+ * Der Satz, den der Dialog fuer diesen Fall bildet, in beiden Sprachen: Englisch
+ * steht als Ausgangstext im Dialog, Deutsch im Woerterbuch. Bis hierher standen
+ * diese Saetze fest im Rechenmodul, und die englische Oberflaeche zeigte sie auf
+ * Deutsch.
+ *
+ * Gelesen wird der `case`-Zweig selbst. Eine Tabelle Fall → Schluessel hier im
+ * Test ordnete ein zweites Mal zu und bliebe gruen, wenn der Dialog zwei Zweige
+ * vertauscht.
  */
-const texte = (key: string): { de: string; en: string } => {
-  const m = [...ohneKommentare('../src/components/ScheduleDialog.tsx')
-    .matchAll(/\bt\('(?:dlg\.)?([\w.]+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === key);
-  const deutsch = Object.entries(de).find(([k]) => k === key || k === `dlg.${key}`)?.[1];
-  assert.ok(m && deutsch, `${key} fehlt im Dialog oder im Woerterbuch`);
-  assert.notEqual(m[2], deutsch, `${key}: beide Sprachen sind gleich`);
-  assert.doesNotMatch(m[2], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${key}: der englische Text ist deutsch`);
-  return { de: deutsch, en: m[2] };
-};
-
-const NAME: Record<ConsoleTarget, string> = { 'eos-lightwright': 'sch.exp.consoleName.eos', csv: 'sch.exp.consoleName.csv' };
-const ERKLAERUNG: Record<ConsoleTarget, string> = { 'eos-lightwright': 'sch.exp.consoleNote.eos', csv: 'sch.exp.consoleNote.csv' };
-const GRUND: Record<DropReason, string> = {
-  'no-channel': 'sch.exp.consoleDrop.channel', 'no-address': 'sch.exp.consoleDrop.address', 'no-type': 'sch.exp.consoleDrop.type',
+const satz = (funktion: string, fall: string): { de: string; en: string } => {
+  const rumpf = ohneKommentare('../src/components/ScheduleDialog.tsx').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+  const zweig = [...rumpf.matchAll(/case '([^']+)': return t\('([^']+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === fall);
+  const deutsch = zweig && Object.entries(de).find(([k]) => k === zweig[2])?.[1];
+  assert.ok(zweig && deutsch, `${funktion}: ${fall} fehlt im Dialog oder im Woerterbuch`);
+  assert.notEqual(zweig[3], deutsch, `${funktion}: ${fall} ist in beiden Sprachen gleich`);
+  assert.doesNotMatch(zweig[3], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${funktion}: der englische Text zu ${fall} ist deutsch`);
+  return { de: deutsch, en: zweig[3] };
 };
 
 const lampe = (
@@ -113,10 +111,13 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
   assert.equal(eos.newline, '\r\n', 'Eos will Windows-Zeilenenden');
   assert.equal(eos.extension, 'txt', 'Eos will .txt');
   // Und der Nutzer liest es, bevor er speichert: in beiden Sprachen.
-  for (const satz of Object.values(texte(ERKLAERUNG['eos-lightwright']))) {
-    assert.match(satz, /CRLF/);
-    assert.match(satz, /Device Type/i);
+  for (const text of Object.values(satz('consoleNote', 'eos-lightwright'))) {
+    assert.match(text, /CRLF/);
+    assert.match(text, /Device Type/i);
   }
+  for (const text of Object.values(satz('consoleNote', 'csv'))) assert.match(text, /Excel/);
+  for (const name of Object.values(satz('consoleName', 'eos-lightwright'))) assert.match(name, /ETC Eos/);
+  for (const name of Object.values(satz('consoleName', 'csv'))) assert.match(name, /^CSV/);
 
   // Die CSV ist NICHT die deutsche Excel-CSV: diese Datei liest eine
   // Maschine, kein Tabellenblatt.
@@ -129,8 +130,8 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
   for (const id of TARGETS) {
     const f = FORMATS[id];
     assert.equal(f.header.length, f.columns.length, `${id}: Kopf und Spalten verschieden lang`);
-    for (const satz of Object.values(texte(ERKLAERUNG[id]))) assert.ok(satz.length > 40, `${id} ohne Begruendung`);
-    for (const name of Object.values(texte(NAME[id]))) assert.ok(name.length > 3, `${id} ohne Namen`);
+    for (const text of Object.values(satz('consoleNote', id))) assert.ok(text.length > 40, `${id} ohne Begruendung`);
+    for (const name of Object.values(satz('consoleName', id))) assert.ok(name.length > 3, `${id} ohne Namen`);
   }
   assert.deepEqual(FORMATS['eos-lightwright'].header.slice(0, 2), ['Channel', 'Type']);
 
@@ -159,12 +160,18 @@ const voll = (id: string, kanal: number, extra: Record<string, unknown> = {}) =>
   assert.equal(vor.dropped.length, 3);
   assert.deepEqual(vor.dropped.map((d) => d.reason).sort(),
     ['no-address', 'no-channel', 'no-type']);
-  // Jeder Grund hat einen Satz, und keiner ist leer.
-  for (const r of ['no-channel', 'no-address', 'no-type'] as const) {
-    for (const satz of Object.values(texte(GRUND[r]))) assert.ok(satz.length > 20, r);
+  // Jeder Grund hat einen Satz, und zwar seinen eigenen.
+  const grund: Record<DropReason, { de: RegExp; en: RegExp }> = {
+    'no-channel': { de: /^ohne Kanalnummer/, en: /^no channel number/ },
+    'no-address': { de: /^ohne DMX-Adresse/, en: /^no DMX address/ },
+    'no-type': { de: /^ohne Gerätetyp.*ohne es zu sagen/, en: /^no fixture type.*without saying so/ },
+  };
+  for (const [r, soll] of Object.entries(grund)) {
+    const text = satz('dropNote', r);
+    assert.match(text.de, soll.de);
+    assert.match(text.en, soll.en);
+    for (const x of Object.values(text)) assert.ok(x.length > 20, r);
   }
-  assert.match(texte(GRUND['no-type']).de, /ohne es zu sagen/);
-  assert.match(texte(GRUND['no-type']).en, /without saying so/);
 
   // UND DIE DATEI ENTHAELT GENAU DAS ANGEKUENDIGTE. Zwei Regeln — eine fuers
   // Warnen, eine fuers Schreiben — koennten auseinanderlaufen, und dann

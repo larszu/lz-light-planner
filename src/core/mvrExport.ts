@@ -11,6 +11,7 @@
 import type { PlacedFixture, Truss } from '../types';
 import { UNIVERSE_SIZE, modeOf } from './patch';
 import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
+import { SACN_MAX } from './universeIdentity';
 import { crc32 } from './zipRead';
 
 // BEDARF 144 — hier stand ein Zufalls-UUID-Erzeuger, und er war der Defekt.
@@ -101,29 +102,39 @@ export const unitNumberChanges = ({ unitNumber = '' }: PlacedFixture): boolean =
 /**
  * Die absolute DMX-Adresse einer Lampe, oder `undefined`: nicht gepatcht.
  *
- * Eine halbe Angabe oder eine, die es nicht gibt (Adresse 600, Universe 0; MVR
- * zaehlt ab 1), ist keine Adresse. Verrechnet laege sie auf der einer anderen
- * Lampe. Ob das Geraet einen Fussabdruck hat, spielt keine Rolle: am Dimmer ist
- * es die Adresse des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
+ * Eine halbe Angabe oder eine, die es nicht gibt (Adresse 600, Universe 70000),
+ * ist keine Adresse. Verrechnet laege sie auf der einer anderen Lampe. Ob das
+ * Geraet einen Fussabdruck hat, spielt keine Rolle: am Dimmer ist es die Adresse
+ * des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
+ *
+ * Universe 0 gibt es in Art-Net, in MVR nicht („starting with 1"). Es wird nicht
+ * auf 1 verschoben: dann hiesse dasselbe Universe in der MVR anders als auf dem
+ * Patch-Blatt und in der Pult-Datei. Der Export-Dialog nennt diese Lampen.
  */
 export const mvrAddress = ({ universe: u, dmxAddress: a }: PlacedFixture): number | undefined =>
-  Number.isInteger(u) && Number.isInteger(a) && u! >= 1 && a! >= 1 && a! <= UNIVERSE_SIZE
+  Number.isInteger(u) && Number.isInteger(a) && u! >= 1 && u! <= SACN_MAX && a! >= 1 && a! <= UNIVERSE_SIZE
     ? (u! - 1) * UNIVERSE_SIZE + a!
     : undefined;
 
 /**
+ * Der Kanal, wenn er in `<FixtureIDNumeric>` passt: eine ganze Zahl ab 0. Aus
+ * 1.5 wuerde dort eine 1, und die gehoert schon der Lampe auf Kanal 1. Die
+ * Grenze nach oben haelt dahinter Nummern frei und „1e+21" aus der Datei.
+ */
+export const mvrChannel = ({ channel: c }: PlacedFixture): number | undefined =>
+  Number.isInteger(c) && c! >= 0 && c! < 1e9 ? c : undefined;
+
+/**
  * Die Fixture-ID jeder Lampe: ihr Kanal, so wie er im Plan steht, auch doppelt.
  *
- * Das Feld ist Pflicht und soll eindeutig sein. Lampen ohne Kanal zaehlen
- * deshalb hinter dem hoechsten Kanal weiter. Dort liegt kein Kanal des Plans,
- * und am Pult rutscht keine davon in eine Auswahl „1 bis 40". Unsinnig hohe
- * Kanaele zaehlen nicht mit, dahinter waere keine ganze Zahl mehr frei.
+ * Das Feld ist Pflicht und soll eindeutig sein. Lampen ohne (brauchbaren) Kanal
+ * zaehlen deshalb hinter dem hoechsten Kanal weiter. Dort liegt kein Kanal des
+ * Plans, und am Pult rutscht keine davon in eine Auswahl „1 bis 40".
  */
 export function mvrFixtureIds(fixtures: readonly PlacedFixture[]): number[] {
-  let last = Math.floor(fixtures.reduce(
-    (max, { channel = 0 }) => (channel < 1e9 ? Math.max(max, channel) : max), 0,
-  ));
-  return fixtures.map((f) => f.channel ?? (last += 1));
+  const channels = fixtures.map(mvrChannel);
+  let last = channels.reduce<number>((max, c = 0) => Math.max(max, c), 0);
+  return channels.map((c) => c ?? (last += 1));
 }
 
 function fixtureXml(
@@ -150,7 +161,7 @@ function fixtureXml(
     ...(purpose ? [`        <Function>${xmlEsc(purpose)}</Function>`] : []),
     ...(addr != null ? [`        <Addresses><Address break="0">${addr}</Address></Addresses>`] : []),
     `        <FixtureID>${fid}</FixtureID>`,
-    `        <FixtureIDNumeric>${Math.trunc(fid)}</FixtureIDNumeric>`,
+    `        <FixtureIDNumeric>${fid}</FixtureIDNumeric>`,
     `        <UnitNumber>${unitInteger(f.unitNumber)}</UnitNumber>`,
     `        <FixtureTypeId>${typeId}</FixtureTypeId>`,
     `        <CustomId>0</CustomId>`,

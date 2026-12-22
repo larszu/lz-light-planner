@@ -41,7 +41,7 @@ import type { FixtureGroup, PlacedFixture, Truss } from '../types';
 import {
   DEFAULT_TEMPLATE, type PhaseTemplate, circuitLabel, distributionFor,
 } from './powerDistribution';
-import { mvrAddress, unitNumberChanges } from './mvrExport';
+import { mvrAddress, mvrChannel, unitNumberChanges } from './mvrExport';
 import { cableRuns } from './rigCables';
 
 /** Was auf dem Blatt steht, wo eine Gruppe keinen Namen bekommen hat. */
@@ -150,7 +150,7 @@ export function groupTable(
 // ─── Was der MVR-Export NICHT mitnimmt ─────────────────────────────────────
 
 export type OmissionKind =
-  | 'addresses' | 'channels' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
+  | 'addresses' | 'badAddresses' | 'channels' | 'badChannels' | 'trusses' | 'rotations' | 'units' | 'groups' | 'gels' | 'notes' | 'circuits' | 'cables';
 
 /** Den Satz dazu bildet der Dialog (`omissionNote`): er steht in der Sprache des Nutzers. */
 export interface MvrOmission {
@@ -183,11 +183,20 @@ export function mvrOmissions(
 
   // Zuerst der Patch: eine Lampe ohne Adresse bleibt am Pult dunkel. Beide Male
   // stand bis hierher die Listennummer in der Datei, ohne ein Wort.
-  const ohneAdresse = fixtures.filter((f) => mvrAddress(f) == null).length;
+  //
+  // „Fehlt" und „passt nicht hinein" sind zwei Faelle: ein Art-Net-Plan darf auf
+  // Universe 0 liegen und zeigt dort eine Adresse. Wer dann „ohne DMX-Adresse"
+  // liest und dem Rat folgt, patcht die Lampe auf ein anderes Universe.
+  const eingetragen = (f: PlacedFixture): boolean => f.universe != null && f.dmxAddress != null;
+  const ohneAdresse = fixtures.filter((f) => !eingetragen(f)).length;
   if (ohneAdresse > 0) out.push({ kind: 'addresses', count: ohneAdresse });
+  const fremdeAdresse = fixtures.filter((f) => eingetragen(f) && mvrAddress(f) == null).length;
+  if (fremdeAdresse > 0) out.push({ kind: 'badAddresses', count: fremdeAdresse });
 
   const ohneKanal = fixtures.filter((f) => f.channel == null).length;
   if (ohneKanal > 0) out.push({ kind: 'channels', count: ohneKanal });
+  const fremderKanal = fixtures.filter((f) => f.channel != null && mvrChannel(f) == null).length;
+  if (fremderKanal > 0) out.push({ kind: 'badChannels', count: fremderKanal });
 
   if (trusses.length > 0) {
     out.push({ kind: 'trusses', count: trusses.length });

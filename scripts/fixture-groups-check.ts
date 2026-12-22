@@ -50,6 +50,7 @@ import {
   resolveGroups,
 } from '../src/core/fixtureGroups.ts';
 import { buildSceneDescription } from '../src/core/mvrExport.ts';
+import { universeReading } from '../src/core/universeIdentity.ts';
 import { de } from '../src/i18n/de.ts';
 import type { FixtureGroup, PlacedFixture, Truss } from '../src/types.ts';
 
@@ -196,23 +197,49 @@ const traversen: Truss[] = [
     [undefined, undefined], ['', undefined], [' 12 ', undefined], ['F1', 1], ['12a', 1], ['1-5', 1], ['Links', 1], ['007', 1],
   ] as const) assert.equal(mit({ unitNumber: unit }, 'units'), soll, `Unit-Nummer ${JSON.stringify(unit)}`);
 
-  // Ohne DMX-Adresse zaehlt auch, wer nur die Haelfte eingetragen hat oder
-  // eine, die es nicht gibt: in der Datei steht dann keine.
-  for (const [universe, dmxAddress, soll] of [
-    [undefined, undefined, 1], [2, undefined, 1], [undefined, 7, 1], [1, 600, 1], [0, 5, 1], [2, 7, undefined],
-  ] as const) assert.equal(mit({ universe, dmxAddress }, 'addresses'), soll, `Universe ${universe}, Adresse ${dmxAddress}`);
-  // Ohne Kanal bekommt die Lampe eine Nummer. Kanal 0 ist eingetragen.
-  for (const [channel, soll] of [[undefined, 1], [0, undefined], [12, undefined]] as const) {
-    assert.equal(mit({ channel }, 'channels'), soll, `Kanal ${channel}`);
+  // Jede Lampe steht in genau einer Zeile. „Ohne DMX-Adresse" zaehlt auch, wer
+  // nur die Haelfte eingetragen hat. Wer eine eingetragen hat, die nicht in die
+  // Datei passt, liest das nicht: ein Art-Net-Plan liegt mit Recht auf Universe
+  // 0 und zeigt im selben Fenster die Adresse 0:0:0.5.
+  const adressen: Array<[number | undefined, number | undefined, string | null]> = [
+    [undefined, undefined, 'addresses'], [2, undefined, 'addresses'], [undefined, 7, 'addresses'], [0, undefined, 'addresses'],
+    [1, 600, 'badAddresses'], [0, 5, 'badAddresses'], [1, 1.5, 'badAddresses'], [64000, 1, 'badAddresses'],
+    [2, 7, null], [63999, 512, null],
+  ];
+  for (const [universe, dmxAddress, soll] of adressen) for (const kind of ['addresses', 'badAddresses']) {
+    assert.equal(mit({ universe, dmxAddress }, kind), kind === soll ? 1 : undefined, `Universe ${universe}, Adresse ${dmxAddress}: ${kind}`);
+  }
+  assert.equal(universeReading(0, 'artnet').problem, null, 'Universe 0 ist in Art-Net erlaubt; sonst braucht es die eigene Zeile nicht');
+  // Ohne Kanal, oder mit einem, der nicht passt, bekommt die Lampe eine Nummer.
+  // Kanal 0 ist eingetragen.
+  const kanaele: Array<[number | undefined, string | null]> = [
+    [undefined, 'channels'], [1.5, 'badChannels'], [-3, 'badChannels'], [1e9, 'badChannels'], [0, null], [12, null], [999999999, null],
+  ];
+  for (const [channel, soll] of kanaele) for (const kind of ['channels', 'badChannels']) {
+    assert.equal(mit({ channel }, kind), kind === soll ? 1 : undefined, `Kanal ${channel}: ${kind}`);
   }
   assert.equal(nach('addresses')?.count, 4);
   assert.equal(nach('channels')?.count, 1, 'f4 hat keinen Kanal');
   // Gezaehlt wird, was in der Datei steht, und nicht nach einer zweiten Regel.
-  const xml = buildSceneDescription(rig, [], 'Show');
-  assert.equal(xml.match(/<Fixture /g)!.length - (xml.match(/<Address /g)?.length ?? 0), nach('addresses')?.count);
+  const alle = [
+    ...adressen.map(([universe, dmxAddress], i) => ({ ...rig[0], id: `a${i}`, universe, dmxAddress })),
+    ...kanaele.map(([channel], i) => ({ ...rig[0], id: `k${i}`, channel })),
+  ];
+  const zahl = (...arten: string[]) => mvrOmissions(alle, [], []).filter((x) => arten.includes(x.kind)).reduce((s, x) => s + x.count, 0);
+  const eintraege = buildSceneDescription(alle, [], 'Show').match(/<Fixture [\s\S]*?<\/Fixture>/g)!;
+  assert.equal(eintraege.filter((x) => !x.includes('<Address ')).length, zahl('addresses', 'badAddresses'));
+  assert.equal(eintraege.filter((x, i) => !x.includes(`<FixtureID>${alle[i].channel}<`)).length, zahl('channels', 'badChannels'));
+
+  // Der Rat passt zum Fall: „trag eine ein" liest nur, wer keine hat, und
+  // niemand wird auf Universe 1 geschickt, der auf 0 liegt.
+  assert.match(satz('addresses'), /Trage Universe und Adresse ein/);
+  assert.match(satz('addresses'), /Adresse des Dimmers/);
+  assert.doesNotMatch(satz('badAddresses'), /Trage/);
+  assert.match(satz('badAddresses'), /Universe 0 gibt es in Art-Net, aber nicht in MVR/);
+  assert.match(satz('channels'), /beim nächsten Export können es andere sein/);
 
   // Jede Meldung sagt etwas, und zwar mehr als ein Wort.
-  for (const kind of [...o.map((x) => x.kind), 'rotations', 'units']) assert.ok(satz(kind).length > 30, `${kind}: keine Begruendung`);
+  for (const kind of [...o.map((x) => x.kind), 'badAddresses', 'badChannels', 'rotations', 'units']) assert.ok(satz(kind).length > 30, `${kind}: keine Begruendung`);
   for (const x of o) assert.ok(x.count > 0, `${x.kind}: gemeldet ohne Anlass`);
 
   // Die Gruppen-Meldung nennt den Ausweg. Eine Auslassung ohne Ausweg ist
@@ -249,7 +276,14 @@ const traversen: Truss[] = [
   // auseinander, an dem jemand nur eine von beiden anfasst.
   const dialogCode = ohneKommentare('../src/components/ScheduleDialog.tsx');
   assert.doesNotMatch(dialogCode, /t\(`(dlg\.)?sch\.exp\.omit\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
-  assert.match(dialogCode, /'(dlg\.)?sch\.exp\.omit\.trusses'/);
+  // Und jeder Fall holt SEINEN Text. Vertauschte Zweige faende sonst niemand:
+  // beide Schluessel stuenden weiter in der Datei.
+  for (const [funktion, stamm] of [['omissionNoun', 'omit'], ['omissionNote', 'omitNote']] as const) {
+    const rumpf = dialogCode.split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+    const zweige = [...rumpf.matchAll(/case '(\w+)': return t\('(?:dlg\.)?([\w.]+)', '/g)];
+    assert.ok(zweige.length >= 12, `${funktion}: nur ${zweige.length} Zweige gefunden`);
+    for (const [, kind, key] of zweige) assert.equal(key, `sch.exp.${stamm}.${kind}`, `${funktion}: ${kind} holt einen fremden Text`);
+  }
 
   const app = lies('../src/App.tsx');
   assert.match(app, /fixtureGroups=\{fixtureGroups\}/, 'die Gruppen erreichen den Dialog nicht');
