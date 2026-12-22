@@ -84,6 +84,7 @@
     "dmx:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/dmx-mode-check.ts",
     "library:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/device-library-check.ts",
     "library:publish": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/library-publish.ts",
+    "image:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/image-export-check.ts",
     "plot:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/plot-page-check.ts",
     "pdf:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/pdf-table-check.ts",
     "kopfzeile:check": "node --experimental-strip-types scripts/kopfzeile-check.ts",
