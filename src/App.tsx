@@ -113,10 +113,15 @@ function captureLook(f: PlacedFixture): SceneFixtureState {
   };
 }
 
+/** Ein hinterlegter Plan, dessen Bild noch laedt oder sich nicht lesen laesst. */
+type PlanImStand = Omit<FloorPlan, 'image'> & { image?: FloorPlan['image'] };
+
 // Make a floor plan persistable: drop the live <img> and re-encode the bitmap
 // as a size-capped JPEG so the calibration survives a save without blowing the
 // localStorage quota. The scale/position fields are tiny and kept verbatim.
-function serializeFloorPlan(fp: FloorPlan): Omit<FloorPlan, 'image'> {
+function serializeFloorPlan(fp: PlanImStand): Omit<FloorPlan, 'image'> {
+  // Ohne Bild gibt es nichts neu zu rechnen: der hinterlegte Plan bleibt woertlich stehen.
+  if (!fp.image) return fp;
   const MAX_EDGE = 1600;
   const scale = Math.min(1, MAX_EDGE / Math.max(fp.naturalWidth, fp.naturalHeight));
   const w = Math.max(1, Math.round(fp.naturalWidth * scale));
@@ -128,9 +133,13 @@ function serializeFloorPlan(fp: FloorPlan): Omit<FloorPlan, 'image'> {
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(fp.image, 0, 0, w, h);
   const { image: _omit, ...rest } = fp;
+  // Ein schon verdichtetes Bild bleibt, wie es ist. Neu gerechnet wird es kaum
+  // kleiner, verliert aber bei jedem Speichern und Oeffnen etwas Schaerfe.
+  const neu = canvas.toDataURL('image/jpeg', 0.72);
+  const behalten = scale === 1 && fp.src.startsWith('data:image/') && neu.length > fp.src.length * 0.9;
   return {
     ...rest,
-    src: canvas.toDataURL('image/jpeg', 0.72),
+    src: behalten ? fp.src : neu,
     naturalWidth: w,
     naturalHeight: h,
     pageCount: undefined, // PDF source isn't persisted → no page switching after reload
@@ -240,7 +249,7 @@ const App: React.FC = () => {
   const resetRender = useUiStore((s) => s.resetRender);
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [cameras, setCameras] = useState<CameraView[]>([]);
-  const [floorPlan, setFloorPlan] = useState<FloorPlan | null>(null);
+  const [floorPlan, setFloorPlan] = useState<PlanImStand | null>(null);
   const [cursorLux, setCursorLux] = useState<number | null>(null);
   const [showThreePointDialog, setShowThreePointDialog] = useState(false);
   const [projectDialogMode, setProjectDialogMode] = useState<'save' | 'load' | null>(null);
@@ -289,6 +298,26 @@ const App: React.FC = () => {
   // Look present just before a scene was switched on, so it can be switched off.
   const preSceneRef = useRef<Record<string, SceneFixtureState> | null>(null);
   const pdfDocRef = useRef<PdfPlanSource | null>(null);
+  // Zaehlt jedes Laden. Ein Bild oder eine PDF-Seite, die erst danach
+  // fertig wird, gehoert zum vorigen Projekt und darf hier nicht mehr landen.
+  const ladungRef = useRef(0);
+  /**
+   * Einen hinterlegten Hallenplan uebernehmen. Er steht SOFORT im Stand, nur
+   * sein Bild kommt nach. Wartete der ganze Plan auf das Bild, stuende bis dahin
+   * der des vorigen Projekts da — und bei einem unlesbaren Bild fuer immer.
+   */
+  const ladeHallenplan = useCallback((plan: ProjectData['floorPlan'] | null) => {
+    const ladung = ++ladungRef.current;
+    pdfDocRef.current = null;
+    setFloorPlan(plan ? { ...plan, image: undefined } : null);
+    if (!plan) return;
+    const img = new Image();
+    img.onload = () => {
+      if (ladung !== ladungRef.current) return;
+      setFloorPlan((prev) => (prev && !prev.image ? { ...prev, image: img } : prev));
+    };
+    img.src = plan.src;
+  }, []);
   const clipboardRef = useRef<PlacedFixture[]>([]);
   const scene3DRef = useRef<Scene3DHandle>(null);
   const exportCounterRef = useRef(1);
@@ -945,15 +974,7 @@ const App: React.FC = () => {
     setFloor(data.floor ?? DEFAULT_FLOOR);
     setSun(normalizeSun(data.sun));
     // Restore the building plan + its calibration (rebuild the live image).
-    pdfDocRef.current = null;
-    if (data.floorPlan) {
-      const stored = data.floorPlan;
-      const img = new Image();
-      img.onload = () => setFloorPlan({ ...stored, image: img });
-      img.src = stored.src;
-    } else {
-      setFloorPlan(null);
-    }
+    ladeHallenplan(data.floorPlan);
     setPlanMode('none');
     setProjectMeta(data.meta);
     // Die Projekt-Identitaet: `keepId` gesetzt heisst "dasselbe Projekt", nur
@@ -974,7 +995,7 @@ const App: React.FC = () => {
     setProjectId(keepId ?? 'proj-' + Date.now());
     setSelectedIds(new Set());
     setProjectDialogMode(null);
-  }, [t]);
+  }, [ladeHallenplan, t]);
 
   // ── Venue-Austausch: exportiert den geteilten Raum (Wände, Bühne, Personen,
   // Floor-Plan) als neutrale .venue.json, die auch der MultiCam-Planner liest.
@@ -1126,15 +1147,8 @@ const App: React.FC = () => {
     setPersons(r.persons);
     setWalls(r.walls);
     setStageElements(r.stageElements);
-    if (r.floorPlan) {
-      const stored = r.floorPlan;
-      const img = new Image();
-      img.onload = () => setFloorPlan({ ...stored, image: img });
-      img.src = stored.src;
-    } else {
-      setFloorPlan(null);
-    }
-  }, [host, pushHistory, walls, stageElements, t]);
+    ladeHallenplan(r.floorPlan);
+  }, [host, pushHistory, walls, stageElements, ladeHallenplan, t]);
 
   // ── New / empty project ──
   // Clears the scene (keeping the user's custom-fixture library) so you can
@@ -1169,8 +1183,10 @@ const App: React.FC = () => {
 
   // ── Floor plan (JPG / PNG / PDF building plans) ──
   const handleUploadFloorPlan = useCallback((file: File) => {
+    const ladung = ladungRef.current;
     loadFloorPlanFile(file)
       .then((loaded) => {
+        if (ladung !== ladungRef.current) return;
         pdfDocRef.current = loaded.pdf ?? null;
         const widthMeters = 20;
         const heightMeters = (loaded.naturalHeight / loaded.naturalWidth) * widthMeters;
@@ -1223,8 +1239,10 @@ const App: React.FC = () => {
   const handleSetFloorPlanPage = useCallback((pageIndex: number) => {
     const pdf = pdfDocRef.current;
     if (!pdf) return;
+    const ladung = ladungRef.current;
     renderPdfPage(pdf, pageIndex)
       .then((rendered) => {
+        if (ladung !== ladungRef.current) return;
         setFloorPlan((prev) => prev && {
           ...prev,
           image: rendered.image,
@@ -1733,6 +1751,9 @@ const App: React.FC = () => {
     else if (m === '3d' && photoMode) togglePhotoMode();
   }, [setViewMode, photoMode, togglePhotoMode]);
 
+  // Zeichnen laesst sich der Hallenplan erst mit seinem Bild.
+  const planMitBild = floorPlan?.image ? (floorPlan as FloorPlan) : null;
+
   const activeSceneName = scenes.find((s) => s.id === activeSceneId)?.name ?? null;
 
   // Publish the live lighting document to the zustand projectStore so a host
@@ -1865,7 +1886,7 @@ const App: React.FC = () => {
               walls={walls}
               ceilings={ceilings}
               sun={resolvedSun}
-              floorPlan={floorPlan}
+              floorPlan={planMitBild}
               layers={layers}
               snapStep={snapStep}
               activeTool={activeTool}
@@ -1921,7 +1942,7 @@ const App: React.FC = () => {
                 walls={walls}
                 ceilings={ceilings}
                 sun={resolvedSun}
-                floorPlan={floorPlan}
+                floorPlan={planMitBild}
                 layers={layers}
                 cameras={cameras}
                 selectedIds={selectedIds}
@@ -1990,7 +2011,8 @@ const App: React.FC = () => {
           )}
           {floorPlan && viewMode === '2d' && (
             <FloorPlanPanel
-              floorPlan={floorPlan}
+              // Auch ohne Bild: nur hier laesst sich ein unlesbarer Plan ersetzen oder entfernen.
+              floorPlan={floorPlan as FloorPlan}
               planMode={planMode}
               onSetMode={setPlanMode}
               onSetWidth={handleSetFloorPlanWidth}
