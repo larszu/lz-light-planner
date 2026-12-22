@@ -7,9 +7,11 @@
 //     Umlaute im Namen kommen heil an.
 //  3. Der Render laeuft wirklich in der Zielgroesse, und die Ansicht im
 //     Fenster wird danach wiederhergestellt.
+//  4. Ein Abbruch waehrend des Renderns oeffnet keinen Speicherdialog mehr.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runImageExport } from '../src/core/imageExport.ts';
 import { resolveImageSize, uniqueNames } from '../src/core/imageSize.ts';
 import { zipStore } from '../src/core/mvrExport.ts';
 import { zipEntries, zipRead } from '../src/core/zipRead.ts';
@@ -43,4 +45,30 @@ assert.match(render, /resize\(width, height, 1\)/, 'der Render laeuft nicht in d
 assert.match(render, /drawingBufferWidth === width/, 'ein still verkleinerter Puffer faellt nicht auf');
 assert.match(render, /finally \{[\s\S]{0,400}resize\(old\.size\.x, old\.size\.y, old\.ratio\)/, 'die Ansicht im Fenster bleibt verstellt');
 
-console.log('OK image-export-check: Groessen, Grenze der Grafikkarte, Dateinamen und ZIP stimmen.');
+// 4. Abbruch: vor dem Start, beim Rendern der ersten, zweiten und letzten Ansicht, beim Packen.
+const lauf = async (abbruchBei: string, kaputt = -1): Promise<string[]> => {
+  const schritte: string[] = [];
+  const abbruch = new AbortController();
+  const tu = (s: string): void => { schritte.push(s); if (s === abbruchBei) abbruch.abort(); };
+  tu('start');
+  schritte.push(await runImageExport<number>({
+    count: 3,
+    signal: abbruch.signal,
+    render: async (i) => { tu(`bild ${i}`); return i === kaputt ? null : i; },
+    pack: async (bilder) => { tu(`packen ${bilder.join()}`); return new Blob([]); },
+    save: async () => { tu('speichern'); },
+  }));
+  return schritte;
+};
+assert.deepEqual(await lauf(''), ['start', 'bild 0', 'bild 1', 'bild 2', 'packen 0,1,2', 'speichern', 'done']);
+assert.deepEqual(await lauf('start'), ['start', 'cancelled']);
+assert.deepEqual(await lauf('bild 0'), ['start', 'bild 0', 'cancelled'], 'nach dem Abbruch wird weitergerendert');
+assert.deepEqual(await lauf('bild 2'), ['start', 'bild 0', 'bild 1', 'bild 2', 'cancelled']);
+assert.deepEqual((await lauf('packen 0,1,2')).at(-1), 'cancelled');
+assert.ok(!(await lauf('packen 0,1,2')).includes('speichern'), 'nach dem Abbruch geht der Speicherdialog auf');
+assert.deepEqual(await lauf('', 1), ['start', 'bild 0', 'bild 1', 'failed']);
+const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+assert.match(app, /closeImageExport = useCallback\(\(\) => \{\s*imageAbort\.current\?\.abort\(\);/, 'der Dialog bricht den Export nicht ab');
+assert.match(app, /runImageExport[\s\S]{0,200}signal: abort\.signal/, 'der Export fragt den Abbruch nicht');
+
+console.log('OK image-export-check: Groessen, Grenze der Grafikkarte, Dateinamen, ZIP und Abbruch stimmen.');

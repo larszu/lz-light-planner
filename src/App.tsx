@@ -26,6 +26,7 @@ import ScaleDialog from './components/ScaleDialog';
 import ImageExportDialog, { type ImageExportChoice } from './components/ImageExportDialog';
 import { withTitleLine } from './utils/imageTitle';
 import { uniqueNames, type ViewSize } from './core/imageSize';
+import { runImageExport } from './core/imageExport';
 import PlotExportDialog, { type PlotExportWahl } from './components/PlotExportDialog';
 import ScheduleDialog from './components/ScheduleDialog';
 import DmxInputDialog from './components/DmxInputDialog';
@@ -1397,7 +1398,14 @@ const App: React.FC = () => {
   const [imageExport, setImageExport] = useState<{ format: 'png' | 'jpg'; view: ViewSize } | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | undefined>();
-  const closeImageExport = useCallback(() => setImageExport(null), []);
+  // Abbrechen gilt auch waehrend des Renderns: danach geht kein Speicherdialog mehr auf.
+  const imageAbort = useRef<AbortController | null>(null);
+  const closeImageExport = useCallback(() => {
+    imageAbort.current?.abort();
+    imageAbort.current = null;
+    setImageBusy(false);
+    setImageExport(null);
+  }, []);
 
   const handleExport = useCallback(async (format: 'png' | 'jpg' | 'pdf' = 'png') => {
     if (viewMode === '3d' && format !== 'pdf') {
@@ -1493,32 +1501,48 @@ const App: React.FC = () => {
         : { cam: cameras[i], name: cameras[i].label || `${t('prop.camera', 'Camera')} ${i + 1}` };
     });
     const names = uniqueNames(views.map((v) => v.name));
+    const abort = new AbortController();
+    imageAbort.current = abort;
     setImageBusy(true);
     setImageError(undefined);
     // Erst „wird gerendert" zeichnen lassen; danach blockiert der Render den Faden.
     await new Promise((res) => setTimeout(res, 30));
+    const base = `${project} ${String(exportCounterRef.current).padStart(3, '0')}`;
+    const single = views.length === 1;
     try {
-      const files: { name: string; blob: Blob }[] = [];
-      for (const [i, v] of views.entries()) {
-        let canvas = scene3DRef.current?.renderImage(choice.width, choice.height, v.cam) ?? null;
-        if (canvas && showHeatMap) canvas = withLegend(canvas, heatMapScale, heatMapTarget, t);
-        if (canvas && choice.title) {
-          canvas = withTitleLine(canvas, [project, v.name, new Date(stamp.printedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), version].join('  ·  '));
-        }
-        const blob = canvas && await new Promise<Blob | null>((res) => canvas.toBlob(res, type, 0.92));
-        if (!blob) { setImageError(t('img.failed', 'The graphics card could not render this size. Choose a smaller one.')); return; }
-        files.push({ name: `${names[i]}.${imageExport.format}`, blob });
-      }
-      const base = `${project} ${String(exportCounterRef.current++).padStart(3, '0')}`;
-      if (files.length === 1) {
-        await host.exportFile(files[0].blob, `${base} ${files[0].name}`, { [type]: [`.${imageExport.format}`] });
-      } else {
-        const zip = zipStore(await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) }))));
-        await host.exportFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${base}.zip`, { 'application/zip': ['.zip'] });
-      }
-      setImageExport(null);
+      const result = await runImageExport<{ name: string; blob: Blob }>({
+        count: views.length,
+        signal: abort.signal,
+        render: async (i) => {
+          const v = views[i];
+          let canvas = scene3DRef.current?.renderImage(choice.width, choice.height, v.cam) ?? null;
+          if (canvas && showHeatMap) canvas = withLegend(canvas, heatMapScale, heatMapTarget, t);
+          if (canvas && choice.title) {
+            canvas = withTitleLine(canvas, [project, v.name, new Date(stamp.printedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), version].join('  ·  '));
+          }
+          const blob = canvas && await new Promise<Blob | null>((res) => canvas.toBlob(res, type, 0.92));
+          return blob ? { name: `${names[i]}.${imageExport.format}`, blob } : null;
+        },
+        pack: async (files) => (single ? files[0].blob : new Blob(
+          [zipStore(await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) })))) as BlobPart],
+          { type: 'application/zip' },
+        )),
+        save: (file) => {
+          exportCounterRef.current += 1;
+          return single
+            ? host.exportFile(file, `${base} ${names[0]}.${imageExport.format}`, { [type]: [`.${imageExport.format}`] })
+            : host.exportFile(file, `${base}.zip`, { 'application/zip': ['.zip'] });
+        },
+      });
+      if (abort.signal.aborted) return;
+      if (result === 'failed') setImageError(t('img.failed', 'The graphics card could not render this size. Choose a smaller one.'));
+      else setImageExport(null);
     } finally {
-      setImageBusy(false);
+      // Nach einem Abbruch kann schon der naechste Export laufen; seinen Zustand laesst dieser in Ruhe.
+      if (imageAbort.current === abort) {
+        imageAbort.current = null;
+        setImageBusy(false);
+      }
     }
   }, [imageExport, planStamp, projectMeta, cameras, photoMode, showHeatMap, heatMapScale, heatMapTarget, host, t, language, planName]);
 
