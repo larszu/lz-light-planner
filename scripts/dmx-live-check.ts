@@ -26,6 +26,8 @@ import { aimFromPanTilt, applyLive, decodeLook, MAX_TILT_DEG, withLook } from '.
 import { layoutOf, layoutProblems, TEMPLATES } from '../src/core/dmxLayout.ts';
 import { cieToRgb, dmxFraction, gdtfFromXml, readGdtf } from '../src/core/gdtf.ts';
 import { getBeamColorHex } from '../src/core/colorTemp.ts';
+import { zipStore } from '../src/core/mvrExport.ts';
+import { crc32 } from '../src/core/zipRead.ts';
 import type { DmxChannel, DmxMode, PlacedFixture } from '../src/types.ts';
 
 const close = (a: number, b: number, eps = 1e-3, msg = '') =>
@@ -292,7 +294,7 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   local.set(name, 30);
   const cd = new Uint8Array(46 + name.length);
   const cv = new DataView(cd.buffer);
-  cv.setUint32(0, 0x02014b50, true); cv.setUint16(10, 8, true);
+  cv.setUint32(0, 0x02014b50, true); cv.setUint16(10, 8, true); cv.setUint32(16, crc32(raw), true);
   cv.setUint32(20, comp.length, true); cv.setUint32(24, raw.length, true); cv.setUint16(28, name.length, true);
   cv.setUint32(42, 0, true);
   cd.set(name, 46);
@@ -304,10 +306,19 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
   const g = await readGdtf(zip, 'spot.gdtf');
   assert.equal(g.modes[0]!.channels, 10, 'aus der gepackten Datei dasselbe wie aus dem XML');
   await assert.rejects(readGdtf(new Uint8Array(40)), /zip/, 'keine ZIP-Datei: klare Meldung');
+  await assert.rejects(readGdtf(zip.slice(0, 400)), /not a zip file/, 'abgebrochener Download');
+  // Ein Byte auf dem Weg gekippt: Offset 5 wird 4, das XML bleibt lesbar.
+  const offen = zipStore([{ name: 'description.xml', data: raw }]);
+  assert.deepEqual(await readGdtf(offen, 'spot.gdtf'), g, 'ungepackt gelesen ist es dasselbe');
+  offen[Buffer.from(offen).indexOf('Offset="5"') + 8] = '4'.charCodeAt(0);
+  await assert.rejects(readGdtf(offen), /description\.xml in the zip file is damaged/, 'der verfaelschte Kanal kam durch');
+  const verpackt = zip.slice();
+  verpackt.fill(0xff, local.length + 60, local.length + 80);
+  await assert.rejects(readGdtf(verpackt), /description\.xml in the zip file is damaged/, 'kaputte gepackte Daten');
   console.log('✓ .gdtf-Datei wird entpackt und gelesen');
 }
 
-// ── 8) Kaputte GDTF-Datei: eine Meldung, kein Haenger ─────────────────────
+// ── 8) Kaputte GDTF-Datei: eine Meldung, kein Haenger, kein halbes Ergebnis
 //
 // `indexOf` liefert −1, wenn das Ende eines Kommentars fehlt; der Leser sprang
 // damit an den Anfang und las die Datei endlos, die App stand. Eine endlose
@@ -315,44 +326,64 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
 // mit Zeitgrenze. Er meldet jeden Fall, bevor er ihn anfaengt.
 {
   const bis = (marke: string): string => XML.slice(0, XML.indexOf(marke));
-  // Fall → [Datei, was laut Meldung offen blieb]
+  const zu = (was: string): string => `${was} is never closed`;
+  // Mehrere Modi, damit sichtbar wird, wenn die hinteren fehlen.
+  const modus = (n: string): string => `<DMXMode Name="${n}"><DMXChannels><DMXChannel Offset="1"><LogicalChannel Attribute="Dimmer"/></DMXChannel></DMXChannels></DMXMode>`;
+  const VIER = `<GDTF><FixtureType Name="V"><DMXModes>${['A', 'B', 'C', 'D'].map(modus).join('')}</DMXModes></FixtureType></GDTF>`;
+  assert.equal(gdtfFromXml(VIER).modes.length, 4);
+  const muell = (n: number): string => VIER.replace('Name="V"', `Name="V" ${'x'.repeat(n)}`);
+  // Fall → [Datei, Meldung]
   const kaputt: Record<string, [string, string]> = {
-    'Kommentar offen': [`${bis('<DMXModes>')}<!-- ${XML.slice(XML.indexOf('<DMXModes>'))}`, 'a comment'],
-    'CDATA offen': [`${bis('<DMXModes>')}<![CDATA[ ${XML.slice(XML.indexOf('<DMXModes>'))}`, 'a CDATA section'],
-    '<? offen': [`${XML}<?xml-stylesheet`, '<?'],
-    '<! offen': [`${XML}<!DOCTYPE`, '<!'],
-    'nur der Anfang eines Kommentars': ['<!--', 'a comment'],
-    'Tag offen': [`${bis('<DMXModes>')}<DMXModes`, 'a tag'],
-    'Ende-Tag offen': [XML.slice(0, -1), 'a tag'],
-    'Anfuehrungszeichen offen': [`${XML}<DMXMode Name="x>`, 'a tag'],
-    'zwischen zwei Tags abgeschnitten': [bis('</DMXModes>'), '<DMXModes>'],
+    'Kommentar offen': [`${bis('<DMXModes>')}<!-- ${XML.slice(XML.indexOf('<DMXModes>'))}`, zu('a comment')],
+    'CDATA offen': [`${bis('<DMXModes>')}<![CDATA[ ${XML.slice(XML.indexOf('<DMXModes>'))}`, zu('a CDATA section')],
+    '<? offen': [`${XML}<?xml-stylesheet`, zu('<?')],
+    '<! offen': [`${XML}<!DOCTYPE`, zu('<!')],
+    'nur der Anfang eines Kommentars': ['<!--', zu('a comment')],
+    'Tag offen': [`${bis('<DMXModes>')}<DMXModes`, zu('a tag')],
+    'Ende-Tag offen': [XML.slice(0, -1), zu('a tag')],
+    'Anfuehrungszeichen offen': [`${XML}<DMXMode Name="x>`, zu('a tag')],
+    'zwischen zwei Tags abgeschnitten': [bis('</DMXModes>'), zu('<DMXModes>')],
+    // Ein Byte fehlt, und bisher war nur noch Modus A da, ohne Warnung.
+    'Start-Tag ohne <': [VIER.replace('<DMXMode Name="B"', ' DMXMode Name="B"'), '</DMXMode> has no matching start'],
+    'Start-Tag ohne >': [VIER.replace('Name="B">', 'Name="B"'), '<DMXMode> cannot be read'],
+    'Anfuehrungszeichen fehlt': [VIER.replace('Name="B"', 'Name="B'), zu('a tag')],
+    'Ende-Tag zu viel': [`${VIER}</GDTF>`, '</GDTF> has no matching start'],
+    'Zeichen, das es nicht gibt': [VIER.replace('Name="B"', 'Name="&#x110000;"'), 'no such character &#x110000;'],
+    // Kein Haenger, sah aber so aus: 65.536 Zeichen brauchten fast eine Minute.
+    'Datenmuell im Tag': [muell(1_000_000), '<FixtureType> cannot be read'],
   };
   const ZEITGRENZE_MS = 60_000; // reichlich: der Mac kann stark belegt sein
+  // Die Faelle gehen ueber stdin; als Argument waeren sie Linux zu lang.
   const kind = spawnSync(process.execPath, [
     '--no-warnings', '--experimental-strip-types',
     '--import', new URL('./register-ts-ext.mjs', import.meta.url).href,
     '--input-type=module', '--eval', `
+      import { readFileSync } from 'node:fs';
       import { gdtfFromXml } from ${JSON.stringify(new URL('../src/core/gdtf.ts', import.meta.url).href)};
-      for (const [fall, [xml]] of Object.entries(${JSON.stringify(kaputt)})) {
+      for (const [fall, [xml]] of Object.entries(JSON.parse(readFileSync(0, 'utf8')))) {
         console.log('> ' + fall);
         try { const g = gdtfFromXml(xml); console.log('gelesen: ' + g.modes.length + ' Modi'); }
         catch (e) { console.log(e.name + ': ' + e.message); }
       }
       console.log('fertig');`,
-  ], { encoding: 'utf8', timeout: ZEITGRENZE_MS, killSignal: 'SIGKILL', cwd: fileURLToPath(new URL('..', import.meta.url)) });
+  ], { input: JSON.stringify(kaputt), encoding: 'utf8', timeout: ZEITGRENZE_MS, killSignal: 'SIGKILL', cwd: fileURLToPath(new URL('..', import.meta.url)) });
   const zeilen = kind.stdout.trim().split('\n');
   assert.equal(zeilen.at(-1), 'fertig', `haengt nach ${ZEITGRENZE_MS / 1000} s in „${zeilen.at(-1)}" ${kind.stderr}`);
-  for (const [i, [fall, [, was]]] of Object.entries(kaputt).entries()) {
+  for (const [i, [fall, [, meldung]]] of Object.entries(kaputt).entries()) {
     assert.equal(zeilen[2 * i], `> ${fall}`);
-    assert.equal(zeilen[2 * i + 1], `XmlCutOff: XML is cut off: ${was} is never closed`, `${fall}: keine klare Meldung`);
+    assert.equal(zeilen[2 * i + 1], `XmlDamaged: damaged XML: ${meldung}`, `${fall}: keine klare Meldung`);
   }
-  // Was wohlgeformt ist, geht weiter: Kommentar, CDATA, <? und <! mit `>` darin.
-  const heil = XML.replace('<DMXModes>', '<!-- a > b --><![CDATA[ <DMXMode> ]]><?pi x?><DMXModes>');
+  // Was wohlgeformt ist, geht weiter: Kommentar, CDATA, <? und <! mit `>` darin,
+  // Leerraum an jeder Stelle, die XML erlaubt, beide Anfuehrungszeichen.
+  const heil = XML.replace('<DMXModes>', '<!-- a > b --><![CDATA[ <DMXMode> ]]><?pi x?><DMXModes>')
+    .replace('Name="Spot"', '\n\tName = \'Spot\' Description="1 > 0, 2=2, \'x\'" ')
+    .replace('</DMXModes>', '</DMXModes\n>');
   assert.deepEqual(gdtfFromXml(heil, 'spot.gdtf'), gdtfFromXml(XML, 'spot.gdtf'));
-  // Die Oberflaeche sagt es in der Sprache des Nutzers, nicht mit dem Fehlertext.
+  // Die Oberflaeche sagt es in der Sprache des Nutzers, bei JEDEM Lesefehler;
+  // der technische Text steht nur dahinter.
   const knopf = readFileSync(new URL('../src/components/DmxLayoutEditor.tsx', import.meta.url), 'utf8');
-  assert.match(knopf, /err instanceof XmlCutOff\s*\? t\('dmx\.gdtfCutOff'/, 'die abgeschnittene Datei hat in der Oberflaeche keine eigene Meldung');
-  console.log(`✓ GDTF abgeschnitten: ${Object.keys(kaputt).length} Faelle enden mit einer Meldung, keiner haengt`);
+  assert.match(knopf, /catch \(err\) \{\s*setMsg\(\[\s*`\$\{t\('dmx\.gdtfFail'[^\n]*\n\s*t\('dmx\.gdtfDamaged'/, 'der Lesefehler hat in der Oberflaeche keine verstaendliche Meldung');
+  console.log(`✓ GDTF beschaedigt: ${Object.keys(kaputt).length} Faelle enden mit einer Meldung, keiner haengt`);
 }
 
 console.log('dmxlive:check ok');

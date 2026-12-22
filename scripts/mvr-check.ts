@@ -232,6 +232,16 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
   assert.match(rigMit('1', { universe: 1, dmxAddress: 1 }), /<Address break="0">1<\/Address>/);
   assert.match(rigMit('1', { universe: 2, dmxAddress: 1 }), /<Address break="0">513<\/Address>/);
   assert.match(rigMit('1', { universe: 3, dmxAddress: 512 }), /<Address break="0">1536<\/Address>/);
+  // Was eingetragen ist, gilt, auch ohne Fussabdruck: die konventionelle Lampe
+  // am Dimmer, und das Geraet mit mehreren Modi, bei dem noch keiner gewaehlt ist.
+  const adresse = (fixture: Fixture): string | undefined =>
+    /<Address break="0">(\d+)</.exec(rigMit('1', { fixture, universe: 2, dmxAddress: 5 }))?.[1];
+  assert.equal(adresse({ ...s4, dmxChannels: 0 }), '517', 'die Adresse der Dimmerlampe ging verloren');
+  assert.equal(adresse(modi('manual')), '517', 'die Adresse ging verloren, weil kein Modus gewaehlt ist');
+
+  // Function: „The name of the purpose this Fixture has." Ohne Zweck kein Feld.
+  assert.deepEqual(feld(rigMit('1', { purpose: ' Front <warm> ' }), 'Function'), ['Front &lt;warm&gt;']);
+  for (const leer of [undefined, '', '  ']) assert.deepEqual(feld(rigMit('1', { purpose: leer }), 'Function'), []);
 
   // XML 1.0 kennt keine Steuerzeichen, auch nicht maskiert: eines davon im
   // Namen, und kein Leser oeffnet die Datei.
@@ -240,5 +250,5 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
   assert.match(krumm, /<Fixture name="1 S4 Ä😀"/);
   assert.match(krumm, /<Layer name="Show"/);
   assert.equal(/[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u.test(krumm), false, 'in XML verbotene Zeichen in der Datei');
-  console.log('✓ MVR-Felder: UnitNumber und FixtureIDNumeric sind Zahlen, GDTFMode kennt den Modus, Adressen ab 1, nur erlaubte Zeichen');
+  console.log('✓ MVR-Felder: UnitNumber und FixtureIDNumeric sind Zahlen, GDTFMode kennt den Modus, eingetragene Adressen und der Zweck stehen in der Datei, nur erlaubte Zeichen');
 }

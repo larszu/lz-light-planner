@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import type { DmxAttribute, DmxChannel, DmxMode } from '../types';
 import { ATTRIBUTES, DEFAULT_RANGE, TEMPLATES, hasRange, layoutProblems, layoutSpan } from '../core/dmxLayout';
 import { readGdtf, type GdtfImport } from '../core/gdtf';
-import { XmlCutOff } from '../core/xmlLite';
 import { format, useTranslation } from '../i18n';
 
 type T = ReturnType<typeof useTranslation>['t'];
@@ -152,10 +151,11 @@ export const GdtfImportButton: React.FC<{ onImport: (g: GdtfImport) => void }> =
               ...g.warnings,
             ].join(' '));
           } catch (err) {
-            const reason = err instanceof XmlCutOff
-              ? t('dmx.gdtfCutOff', 'the file is damaged or incomplete, its description stops in the middle. Download it again.')
-              : err instanceof Error ? err.message : String(err);
-            setMsg(`${t('dmx.gdtfFail', 'GDTF could not be read')}: ${reason}`);
+            setMsg([
+              `${t('dmx.gdtfFail', 'GDTF could not be read')}.`,
+              t('dmx.gdtfDamaged', 'The file is damaged, incomplete or not a GDTF file. Download it again.'),
+              `(${err instanceof Error ? err.message : String(err)})`,
+            ].join(' '));
           }
         }}
       />

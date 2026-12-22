@@ -9,8 +9,9 @@
 // fixture type from their own library — so this is a best-effort, widely
 // readable transfer of the plot layout and patch, which is the high-value part.
 import type { PlacedFixture, Truss } from '../types';
-import { footprint, modeOf } from './patch';
+import { modeOf } from './patch';
 import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
+import { crc32 } from './zipRead';
 
 // BEDARF 144 — hier stand ein Zufalls-UUID-Erzeuger, und er war der Defekt.
 // Jeder Export vergab neue UUIDs, also beschrieb dieselbe Anlage bei jedem Mal
@@ -95,6 +96,10 @@ const unitInteger = (label: string | undefined, fallback: number): number => {
   return m ? Number(m[1]) : fallback;
 };
 
+/** Steht in der Datei eine andere Unit-Nummer als im Plan? Der Export-Dialog zaehlt diese Lampen. */
+export const unitNumberChanges = ({ unitNumber = '' }: PlacedFixture): boolean =>
+  unitNumber.trim() !== '' && String(unitInteger(unitNumber, -1)) !== unitNumber.trim();
+
 function fixtureXml(
   f: PlacedFixture,
   idx: number,
@@ -109,15 +114,18 @@ function fixtureXml(
   // er nur, wenn der Modus aus einer GDTF-Datei kam.
   const mode = modeOf(f);
   const modeName = mode?.origin === 'gdtf' ? mode.name : 'Default';
-  const fp = footprint(f);
-  const addr = (fp > 0 && f.universe != null && f.dmxAddress != null)
+  // Eine eingetragene Adresse gilt immer, auch ohne Fussabdruck: am Dimmer ist
+  // sie die Adresse des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
+  const addr = (f.universe != null && f.dmxAddress != null)
     ? (f.universe - 1) * 512 + f.dmxAddress
     : (idx + 1);
+  const purpose = f.purpose?.trim();
   return [
     `      <Fixture name="${name}" uuid="${fixtureUuid(projectId, f.id)}">`,
     `        <Matrix>${aimMatrix(f)}</Matrix>`,
     `        <GDTFSpec>${xmlEsc(spec)}</GDTFSpec>`,
     `        <GDTFMode>${xmlEsc(modeName)}</GDTFMode>`,
+    ...(purpose ? [`        <Function>${xmlEsc(purpose)}</Function>`] : []),
     `        <Addresses><Address break="0">${addr}</Address></Addresses>`,
     `        <FixtureID>${fid}</FixtureID>`,
     `        <FixtureIDNumeric>${fidNumber}</FixtureIDNumeric>`,
@@ -188,21 +196,6 @@ export function buildSceneDescription(
 }
 
 // ── Minimal ZIP writer (STORE / no compression) ──────────────────────────────
-const CRC_TABLE = (() => {
-  const t = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    t[n] = c >>> 0;
-  }
-  return t;
-})();
-function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-
 interface ZipEntry { name: string; data: Uint8Array }
 
 /**
