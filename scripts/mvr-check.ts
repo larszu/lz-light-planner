@@ -9,6 +9,7 @@
 // mvr-spec.md, Stand 81a5e8e).
 import assert from 'node:assert/strict';
 import type { Fixture, PlacedFixture } from '../src/types.ts';
+import { aimFromPanTilt } from '../src/core/dmxLive.ts';
 import { buildMvr, buildSceneDescription } from '../src/core/mvrExport.ts';
 
 const mkType = (id: string, name: string): Fixture => ({
@@ -192,8 +193,52 @@ const pruefeLampe = (f: PlacedFixture, m: Achsen): void => {
   // richtige Datei dieselbe Nummer, stuende sie dort wieder gespiegelt.
   const kopf = /<GeneralSceneDescription ([^>]*)>/.exec(xml)?.[1] ?? '';
   assert.match(kopf, /provider="LightPlanner"/);
-  assert.match(kopf, /providerVersion="1\.1"/, 'providerVersion 1.0 bedeutet „y gespiegelt"');
-  console.log('✓ MVR: providerVersion 1.1 unterscheidet die richtige von der gespiegelten Fassung');
+  assert.match(kopf, /providerVersion="1\.2"/, 'providerVersion 1.0 bedeutet „y gespiegelt", 1.1 „Fuss der Moving Heads gekippt"');
+  console.log('✓ MVR: providerVersion 1.2 unterscheidet die richtige von den beiden aelteren Fassungen');
+}
+
+// ── Moving Heads: der Fuss haengt gerade, das Ziel steht daneben ─────────────
+//
+// Bis 1.1 stand auch bei ihnen die Richtung zum Zielpunkt in der Matrix. Das ist
+// die Lage des ganzen Geraets: der Fuss hing schraeg, und jede Bewegung am Pult
+// ging von dort aus. Gerechnet wird hier wie ein Visualisierer: Pan um +z, Tilt
+// um +x, Strahl nach −z, danach die Matrix aus der Datei.
+{
+  const kopf = { ...s4, id: 'spot', name: 'Spot', category: 'moving-spot' } as Fixture;
+  const bei = (id: string, x: number, y: number, h: number, aimX: number, aimY: number, bodyRotation: number): PlacedFixture =>
+    ({ ...haenge(id, x, y, h, aimX, aimY), fixture: kopf, bodyRotation });
+  const rig = [bei('a', 0, 0, 6, 4, 3, 0), bei('b', 3, -2, 5, 1, 4, 90), bei('c', 2, 2, 7, 2, 2, 217)];
+  const text = buildSceneDescription(rig, [], 'Koepfe', 'p1');
+  const lampen = [...text.matchAll(/<Fixture [\s\S]*?<\/Fixture>/g)].map(([x]) => x);
+  const punkte = new Map([...text.matchAll(/<FocusPoint name="[^"]*" uuid="([^"]+)">([\s\S]*?)<\/FocusPoint>/g)].map((m) => [m[1], m[2]]));
+  assert.equal(lampen.length, 3); assert.equal(punkte.size, 3, 'je Moving Head ein Zielpunkt mit eigener UUID');
+
+  const g = Math.PI / 180;
+  const drehe = (m: Achsen, p: V3): V3 => [0, 1, 2].map((i) => p[0] * m.u[i] + p[1] * m.v[i] + p[2] * m.w[i]) as V3;
+  rig.forEach((f, i) => {
+    const m = matrizenIn(lampen[i])[0];
+    assert.deepEqual(m.w, [0, 0, 1], `${f.id}: der Fuss haengt schraeg`);
+    nah(dot(cross(m.u, m.v), m.w), 1, 1e-5, `${f.id}: Determinante`);
+    assert.deepEqual(m.o, [f.x * 1000, 0 - f.y * 1000, f.mountingHeight * 1000]);
+    const punkt = punkte.get(/<Focus>([^<]+)<\/Focus>/.exec(lampen[i])?.[1] ?? '');
+    assert.ok(punkt, `${f.id}: <Focus> zeigt auf keinen Zielpunkt der Datei`);
+    assert.match(punkt, /<Geometries\/>/, 'Geometries ist im FocusPoint Pflicht');
+    assert.deepEqual(matrizenIn(punkt)[0].o, [f.aimX * 1000, 0 - f.aimY * 1000, 0], `${f.id}: Zielpunkt`);
+    // Pan und Tilt landen im anderen Programm dort, wo der Planer sie zeigt.
+    for (const [pan, tilt] of [[0, 30], [90, 45], [-60, 20], [200, 50]]) {
+      const [p, t] = [pan * g, tilt * g];
+      const s = drehe(m, [-Math.sin(p) * Math.sin(t), Math.cos(p) * Math.sin(t), -Math.cos(t)]);
+      const k = (f.mountingHeight * 1000) / -s[2];
+      const soll = aimFromPanTilt(f, pan, tilt);
+      nah(m.o[0] + s[0] * k, soll.aimX * 1000, 0.1, `${f.id}, Pan ${pan}, Tilt ${tilt}: x`);
+      nah(-(m.o[1] + s[1] * k), soll.aimY * 1000, 0.1, `${f.id}, Pan ${pan}, Tilt ${tilt}: y`);
+    }
+  });
+  assert.equal(buildSceneDescription(rig, [], 'Koepfe', 'p1'), text, 'die Zielpunkte haben keine feste UUID');
+  assert.ok(!/Focus/.test(xml), 'eine konventionelle Lampe bekam einen Zielpunkt');
+  const { category: _weg, ...ohneKategorie } = kopf;
+  assert.ok(!/Focus/.test(buildSceneDescription([{ ...rig[0], fixture: ohneKategorie as Fixture }], [], 'Alt')), 'ohne Kategorie bricht der Export ab');
+  console.log('✓ MVR: Moving Heads haengen gerade, das Ziel steht als FocusPoint daneben, Pan und Tilt treffen wie im Plan');
 }
 
 // ── Felder von <Fixture> gegen Tabelle 26 der Spezifikation ──────────────────

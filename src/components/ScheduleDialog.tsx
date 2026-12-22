@@ -120,6 +120,7 @@ const omissionNoun = (t: Translate, kind: OmissionKind): string => {
     case 'badAddresses': return t('sch.exp.omit.badAddresses', 'fixture(s) with an address that does not fit into the file');
     case 'channels': return t('sch.exp.omit.channels', 'fixture(s) without a channel');
     case 'badChannels': return t('sch.exp.omit.badChannels', 'fixture(s) with a channel that does not fit into the file');
+    case 'gdtf': return t('sch.exp.omit.gdtf', 'fixture type(s) without a GDTF file');
     case 'trusses': return t('sch.exp.omit.trusses', 'truss(es)');
     case 'groups': return t('sch.exp.omit.groups', 'group(s)');
     case 'gels': return t('sch.exp.omit.gels', 'fixture(s) with gel');
@@ -137,6 +138,7 @@ const omissionNote = (t: Translate, kind: OmissionKind): string => {
     case 'badAddresses': return t('sch.exp.omitNote.badAddresses', 'The file gives them no address. It only takes universe 1 to 63999 and address 1 to 512. Universe 0 exists in Art-Net, but not in MVR. Correct a typing error here, otherwise patch these fixtures in the other program.');
     case 'channels': return t('sch.exp.omitNote.channels', 'MVR needs a number for every fixture. These get free numbers after your highest channel, and they can change with the next export. Give out channels before you work with the file in the other program.');
     case 'badChannels': return t('sch.exp.omitNote.badChannels', 'MVR only takes whole numbers, here from 0 to 999999999. These fixtures get a free number after your highest channel instead.');
+    case 'gdtf': return t('sch.exp.omitNote.gdtf', 'The file only names the type. If the other program does not know it, it shows a placeholder: choose the type there again.');
     case 'trusses': return t('sch.exp.omitNote.trusses', 'This export only holds the fixtures. The trusses are not in the file.');
     case 'rotations': return t('sch.exp.omitNote.rotations', 'The file says where a fixture hangs and where it points, not how its body is turned around the beam. Turn oval beams and barn doors again in the other program.');
     case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number becomes 0. The full label stays at the start of the name.');
@@ -1621,8 +1623,8 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <div className="er-text">
           <b>MVR (GDTF/MVR)</b>
           <span>
-            {t('sch.exp.mvrNote', 'Fixtures with positions & patch – opens in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.')}{' '}
-            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image. If you already imported such a file, the fixtures move to the correct side when you import again.')}
+            {t('sch.exp.mvrNote', 'Fixtures with positions, focus & patch in the open MVR format, for visualisers, CAD programs and consoles.')}{' '}
+            {t('sch.exp.mvrTurned', 'Older exports showed the stage as a mirror image and tilted the base of moving heads. If you already imported such a file, the fixtures move to the correct place when you import again.')}
           </span>
           {/* ADR-005, Regel 3 UND Bedarf 139. Hier stand die Ehrlichkeit
               frueher fuer genau EINEN Fall — die Traversen —, weil den einmal

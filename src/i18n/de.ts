@@ -844,15 +844,16 @@ export const de: Record<string, string> = {
   'sch.exp.inventoryNote':
     'Stückzahlen je Typ mit Leistung & Gewicht – für Bestellung/Disposition.',
   'sch.exp.mvrNote':
-    'Lampen mit Positionen & Patch – öffnet in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.',
+    'Lampen mit Position, Fokus & Patch im offenen MVR-Format, für Visualisierer, CAD-Programme und Pulte.',
   'sch.exp.mvrTurned':
-    'Ältere Exporte zeigten die Bühne spiegelverkehrt. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import auf die richtige Seite.',
+    'Ältere Exporte zeigten die Bühne spiegelverkehrt und kippten den Fuß der Moving Heads. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import an die richtige Stelle.',
   'sch.exp.omit.addresses': 'Lampe(n) ohne DMX-Adresse',
   'sch.exp.omit.badAddresses': 'Lampe(n) mit einer Adresse, die nicht in die Datei passt',
   'sch.exp.omit.badChannels': 'Lampe(n) mit einem Kanal, der nicht in die Datei passt',
   'sch.exp.omit.cables': 'Kabelweg(e)',
   'sch.exp.omit.channels': 'Lampe(n) ohne Kanal',
   'sch.exp.omit.circuits': 'Kreis(e)',
+  'sch.exp.omit.gdtf': 'Lampentyp(en) ohne GDTF-Datei',
   'sch.exp.omit.gels': 'Lampe(n) mit Folie',
   'sch.exp.omit.groups': 'Gruppe(n)',
   'sch.exp.omit.notes': 'Notiz(en)',
@@ -873,6 +874,8 @@ export const de: Record<string, string> = {
     'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
   'sch.exp.omitNote.gels':
     'Farbfolien stehen nicht in der MVR — dafür gibt es die Farbliste (CSV).',
+  'sch.exp.omitNote.gdtf':
+    'In der Datei steht nur der Name des Typs. Kennt das andere Programm ihn nicht, zeigt es einen Platzhalter: Wähle den Typ dort neu aus.',
   'sch.exp.omitNote.groups':
     'Das MVR-Format kennt keine Gruppen. Nimm das Gruppen-Blatt (CSV) mit — daraus baut sich die Struktur am Pult in Minuten nach.',
   'sch.exp.omitNote.notes':

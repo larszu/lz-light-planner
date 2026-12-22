@@ -52,6 +52,12 @@ export interface ReportDef {
   columns: FieldId[];
   /** Wonach sortiert wird, in dieser Reihenfolge. */
   sort: FieldId[];
+  /**
+   * Das Feld, dessen LEERE Werte zuerst kommen. Sonst stehen sie am Ende. Fuer
+   * Blaetter, auf denen genau das Fehlende die Arbeit ist: in der Fokusliste
+   * stehen die noch nicht eingerichteten Lampen oben.
+   */
+  emptyFirst?: FieldId;
   /** Wonach gruppiert wird, oder nichts. */
   groupBy?: FieldId;
 }
@@ -78,7 +84,8 @@ export interface RenderedReport {
  *
  * Ein leerer Wert sortiert ans ENDE und nicht an den Anfang: was fehlt, ist
  * das, was noch zu tun ist, und es gehoert dorthin, wo man es findet — nicht
- * ueber die erste Zeile des Blattes verteilt.
+ * ueber die erste Zeile des Blattes verteilt. Die Ausnahme nennt das Blatt
+ * selbst (`emptyFirst`).
  */
 const sortKey = (id: FieldId, f: PlacedFixture, ctx: FieldContext): [number, number | string] => {
   const v = FIELDS[id].value(f, ctx);
@@ -89,13 +96,13 @@ const sortKey = (id: FieldId, f: PlacedFixture, ctx: FieldContext): [number, num
 const compare = (
   a: PlacedFixture,
   b: PlacedFixture,
-  fields: readonly FieldId[],
+  { sort, emptyFirst }: ReportDef,
   ctx: FieldContext,
 ): number => {
-  for (const id of fields) {
+  for (const id of sort) {
     const [fehltA, va] = sortKey(id, a, ctx);
     const [fehltB, vb] = sortKey(id, b, ctx);
-    if (fehltA !== fehltB) return fehltA - fehltB;
+    if (fehltA !== fehltB) return id === emptyFirst ? fehltB - fehltA : fehltA - fehltB;
     if (typeof va === 'number' && typeof vb === 'number') {
       if (va !== vb) return va - vb;
     } else {
@@ -114,7 +121,7 @@ export function renderReport(
   fixtures: readonly PlacedFixture[],
   ctx: FieldContext,
 ): RenderedReport {
-  const sortiert = [...fixtures].sort((a, b) => compare(a, b, def.sort, ctx));
+  const sortiert = [...fixtures].sort((a, b) => compare(a, b, def, ctx));
   const zeile = (f: PlacedFixture): StampCell[] => def.columns.map((id) => cell(id, f, ctx));
   const rows = sortiert.map(zeile);
 
@@ -197,6 +204,7 @@ export const REPORTS: readonly ReportDef[] = [
     purpose: (t) => t('sch.rep.focus.purpose', 'What still has to be focused — unfocused fixtures come first.'),
     columns: ['channel', 'unit', 'type', 'purpose', 'focused', 'focusNote'],
     sort: ['focused', 'channel'],
+    emptyFirst: 'focused',
   },
 ];
 
