@@ -9,8 +9,9 @@
 // fixture type from their own library — so this is a best-effort, widely
 // readable transfer of the plot layout and patch, which is the high-value part.
 import type { PlacedFixture, Truss } from '../types';
-import { modeOf } from './patch';
+import { UNIVERSE_SIZE, modeOf } from './patch';
 import { fixtureUuid, gdtfSpecNames, layerUuid } from './mvrIdentity';
+import { SACN_MAX } from './universeIdentity';
 import { crc32 } from './zipRead';
 
 // BEDARF 144 — hier stand ein Zufalls-UUID-Erzeuger, und er war der Defekt.
@@ -88,37 +89,69 @@ function makeTypeIdMap(): (f: PlacedFixture) => number {
 
 /**
  * `<UnitNumber>` ist in der Spezifikation eine ganze Zahl, der Planer laesst
- * Text zu („F1"). Steht genau eine Zahl im Text, ist sie es; sonst gilt die
- * Kanalnummer. Der Text selbst geht nicht verloren: er steht vorn im Namen.
+ * Text zu („F1"). Steht genau eine Zahl im Text, ist sie es; sonst steht 0 da:
+ * das Element ist Pflicht, und 0 schreiben das Beispiel der Spezifikation und
+ * Vectorworks, wo es keine Nummer gibt. Der Text steht vorn im Namen.
  */
-const unitInteger = (label: string | undefined, fallback: number): number => {
-  const m = /^\D*(\d{1,9})\D*$/.exec(label ?? '');
-  return m ? Number(m[1]) : fallback;
-};
+const unitInteger = (label = ''): number => Number(/^\D*(\d{1,9})\D*$/.exec(label)?.[1] ?? 0);
 
 /** Steht in der Datei eine andere Unit-Nummer als im Plan? Der Export-Dialog zaehlt diese Lampen. */
 export const unitNumberChanges = ({ unitNumber = '' }: PlacedFixture): boolean =>
-  unitNumber.trim() !== '' && String(unitInteger(unitNumber, -1)) !== unitNumber.trim();
+  unitNumber.trim() !== '' && String(unitInteger(unitNumber)) !== unitNumber.trim();
+
+/**
+ * Die absolute DMX-Adresse einer Lampe, oder `undefined`: nicht gepatcht.
+ *
+ * Eine halbe Angabe oder eine, die es nicht gibt (Adresse 600, Universe 70000),
+ * ist keine Adresse. Verrechnet laege sie auf der einer anderen Lampe. Ob das
+ * Geraet einen Fussabdruck hat, spielt keine Rolle: am Dimmer ist es die Adresse
+ * des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
+ *
+ * Universe 0 gibt es in Art-Net, in MVR nicht („starting with 1"). Es wird nicht
+ * auf 1 verschoben: dann hiesse dasselbe Universe in der MVR anders als auf dem
+ * Patch-Blatt und in der Pult-Datei. Der Export-Dialog nennt diese Lampen.
+ */
+export const mvrAddress = ({ universe: u, dmxAddress: a }: PlacedFixture): number | undefined =>
+  Number.isInteger(u) && Number.isInteger(a) && u! >= 1 && u! <= SACN_MAX && a! >= 1 && a! <= UNIVERSE_SIZE
+    ? (u! - 1) * UNIVERSE_SIZE + a!
+    : undefined;
+
+/**
+ * Der Kanal, wenn er in `<FixtureIDNumeric>` passt: eine ganze Zahl ab 0. Aus
+ * 1.5 wuerde dort eine 1, und die gehoert schon der Lampe auf Kanal 1. Die
+ * Grenze nach oben haelt dahinter Nummern frei und „1e+21" aus der Datei.
+ */
+export const mvrChannel = ({ channel: c }: PlacedFixture): number | undefined =>
+  Number.isInteger(c) && c! >= 0 && c! < 1e9 ? c : undefined;
+
+/**
+ * Die Fixture-ID jeder Lampe: ihr Kanal, so wie er im Plan steht, auch doppelt.
+ *
+ * Das Feld ist Pflicht und soll eindeutig sein. Lampen ohne (brauchbaren) Kanal
+ * zaehlen deshalb hinter dem hoechsten Kanal weiter. Dort liegt kein Kanal des
+ * Plans, und am Pult rutscht keine davon in eine Auswahl „1 bis 40".
+ */
+export function mvrFixtureIds(fixtures: readonly PlacedFixture[]): number[] {
+  const channels = fixtures.map(mvrChannel);
+  let last = channels.reduce<number>((max, c = 0) => Math.max(max, c), 0);
+  return channels.map((c) => c ?? (last += 1));
+}
 
 function fixtureXml(
   f: PlacedFixture,
-  idx: number,
+  fid: number,
   typeId: number,
   projectId: string,
   spec: string,
 ): string {
   const name = xmlEsc(f.unitNumber ? `${f.unitNumber} ${f.fixture.name}` : f.fixture.name);
-  const fid = f.channel ?? (idx + 1);
-  const fidNumber = Math.trunc(fid);
   // Der Modusname muss einem DMXMode der GDTF-Datei entsprechen. Bekannt ist
   // er nur, wenn der Modus aus einer GDTF-Datei kam.
   const mode = modeOf(f);
   const modeName = mode?.origin === 'gdtf' ? mode.name : 'Default';
-  // Eine eingetragene Adresse gilt immer, auch ohne Fussabdruck: am Dimmer ist
-  // sie die Adresse des Dimmers, und bei mehreren Modi fehlt nur die Wahl.
-  const addr = (f.universe != null && f.dmxAddress != null)
-    ? (f.universe - 1) * 512 + f.dmxAddress
-    : (idx + 1);
+  // Ohne Adresse fehlt das ganze Element („0 or 1" in Tabelle 26). Eine 0 oder
+  // ein leeres <Address> lesen manche Programme (pymvr) als Adresse 1.
+  const addr = mvrAddress(f);
   const purpose = f.purpose?.trim();
   return [
     `      <Fixture name="${name}" uuid="${fixtureUuid(projectId, f.id)}">`,
@@ -126,10 +159,10 @@ function fixtureXml(
     `        <GDTFSpec>${xmlEsc(spec)}</GDTFSpec>`,
     `        <GDTFMode>${xmlEsc(modeName)}</GDTFMode>`,
     ...(purpose ? [`        <Function>${xmlEsc(purpose)}</Function>`] : []),
-    `        <Addresses><Address break="0">${addr}</Address></Addresses>`,
+    ...(addr != null ? [`        <Addresses><Address break="0">${addr}</Address></Addresses>`] : []),
     `        <FixtureID>${fid}</FixtureID>`,
-    `        <FixtureIDNumeric>${fidNumber}</FixtureIDNumeric>`,
-    `        <UnitNumber>${unitInteger(f.unitNumber, fidNumber)}</UnitNumber>`,
+    `        <FixtureIDNumeric>${fid}</FixtureIDNumeric>`,
+    `        <UnitNumber>${unitInteger(f.unitNumber)}</UnitNumber>`,
     `        <FixtureTypeId>${typeId}</FixtureTypeId>`,
     `        <CustomId>0</CustomId>`,
     `        <CastShadow>true</CastShadow>`,
@@ -176,7 +209,8 @@ export function buildSceneDescription(
   const specs = gdtfSpecNames(fixtures.map((f) => f.fixture));
   const specOf = (f: PlacedFixture): string =>
     specs.byType.get(`${f.fixture.manufacturer}@${f.fixture.name}`) ?? 'Fixture.gdtf';
-  const body = fixtures.map((f, i) => fixtureXml(f, i, typeIdFor(f), projectId, specOf(f))).join('\n');
+  const ids = mvrFixtureIds(fixtures);
+  const body = fixtures.map((f, i) => fixtureXml(f, ids[i], typeIdFor(f), projectId, specOf(f))).join('\n');
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<GeneralSceneDescription verMajor="1" verMinor="6" provider="LightPlanner" providerVersion="${EXPORT_VERSION}">`,

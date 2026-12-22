@@ -45,6 +45,7 @@ import { readFileSync } from 'node:fs';
 import {
   BASIS_LABEL, KIND_LABEL, SHOP_HEADERS, shopOrder, shopOrderGaps, shopOrderTable,
 } from '../src/core/shopOrder.ts';
+import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
 import type { InventoryItem, InventoryOwnership } from '../src/inventory/types.ts';
 
@@ -61,6 +62,26 @@ const ohneKommentare = (rel: string): string =>
   lies(rel)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^[ \t]*\/\/.*$/gm, '');
+
+/**
+ * Der Satz, den der Dialog fuer diesen Fall bildet, in beiden Sprachen: Englisch
+ * steht als Ausgangstext im Dialog, Deutsch im Woerterbuch. Bis hierher standen
+ * diese Saetze fest im Rechenmodul, und die englische Oberflaeche zeigte sie auf
+ * Deutsch.
+ *
+ * Gelesen wird der `case`-Zweig selbst. Eine Tabelle Fall → Schluessel hier im
+ * Test ordnete ein zweites Mal zu und bliebe gruen, wenn der Dialog zwei Zweige
+ * vertauscht.
+ */
+const satz = (funktion: string, fall: string): { de: string; en: string } => {
+  const rumpf = ohneKommentare('../src/components/ScheduleDialog.tsx').split(`const ${funktion} = `)[1]?.split('\n};')[0] ?? '';
+  const zweig = [...rumpf.matchAll(/case '([^']+)': return t\('([^']+)', '((?:[^'\\]|\\.)*)'\)/g)].find((x) => x[1] === fall);
+  const deutsch = zweig && Object.entries(de).find(([k]) => k === zweig[2])?.[1];
+  assert.ok(zweig && deutsch, `${funktion}: ${fall} fehlt im Dialog oder im Woerterbuch`);
+  assert.notEqual(zweig[3], deutsch, `${funktion}: ${fall} ist in beiden Sprachen gleich`);
+  assert.doesNotMatch(zweig[3], /[äöüß]|\b(ohne|und|nicht|mit|der|die|das)\b/i, `${funktion}: der englische Text zu ${fall} ist deutsch`);
+  return { de: deutsch, en: zweig[3] };
+};
 
 const lampe = (id: string, modell = 'Source Four 26', hersteller = 'ETC', gel?: string[]): PlacedFixture => ({
   id,
@@ -224,17 +245,19 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
 {
   const luecken = shopOrderGaps(n(1));
   assert.equal(luecken.length, 2, JSON.stringify(luecken));
-  assert.ok(luecken.some((g) => /Gobo/i.test(g.label)));
-  assert.ok(luecken.some((g) => /Infrastruktur/i.test(g.label)));
-  for (const g of luecken) assert.ok(g.message.length > 40, g.label);
+  assert.deepEqual(luecken.map((g) => g.kind), ['gobos', 'infrastructure']);
+  for (const g of luecken) assert.ok(g.message.length > 40, g.kind);
+  for (const name of Object.values(satz('shopGapName', 'gobos'))) assert.match(name, /Gobo/i);
+  assert.match(satz('shopGapName', 'infrastructure').de, /Infrastruktur/i);
+  assert.match(satz('shopGapName', 'infrastructure').en, /Infrastructure/i);
   // Und die Gobo-Luecke ist GERECHNET: eine Leuchte, die das Feld fuehrt,
   // laesst sie verschwinden. Waere sie aufgezaehlt, stuende sie ewig da.
   const mitGobo = [{ ...n(1)[0], goboIds: ['g1'] } as unknown as PlacedFixture];
-  assert.equal(shopOrderGaps(mitGobo).some((g) => /Gobo/i.test(g.label)), false,
+  assert.equal(shopOrderGaps(mitGobo).some((g) => g.kind === 'gobos'), false,
     'die Gobo-Luecke ist aufgezaehlt statt gerechnet');
   // Die Infrastruktur-Luecke bleibt: sie liegt im cable-planner und nicht an
   // einem Feld dieses Modells.
-  assert.ok(shopOrderGaps(mitGobo).some((g) => /Infrastruktur/i.test(g.label)));
+  assert.ok(shopOrderGaps(mitGobo).some((g) => g.kind === 'infrastructure'));
 }
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
@@ -246,6 +269,7 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
   assert.match(dialog, /useInventoryStore\(\(st\) => st\.items\)/, 'der Bestand kommt nicht aus dem Lager');
   assert.match(dialog, /shopOrder\(fixtures, lagerBestand\)/, 'die Bestellung wird nicht gerechnet');
   assert.match(dialog, /shopOrderGaps\(fixtures\)/, 'die Luecken stehen nirgends');
+  assert.match(dialog, /shopGapName\(t, g\.kind\)/, 'die Luecken haben im Dialog keinen Namen');
   assert.match(dialog, /bestellung\.unmatched > 0/, 'die ungedeckten Zeilen bleiben unerwaehnt');
   // Die Ausgabe geht ueber `exportTable` und traegt damit den Stand-Stempel
   // (ADR-004): wer die Liste verschickt, soll sehen, aus welchem Stand sie

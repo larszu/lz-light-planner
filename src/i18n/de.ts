@@ -798,13 +798,24 @@ export const de: Record<string, string> = {
     'Geprüft: DMX-Überlappung, doppelte Kanäle, ungepatchte Movers, Traversen-Last, Strom-Headroom.',
   'sch.circuits': 'Stromkreise (16 A, 3 kW)',
   'sch.colour': 'Farbe',
+  'sch.coloursHead': 'Farben & Verbrauch ({n} Schnitte)',
   'sch.empty': 'Noch keine Leuchten platziert.',
   'sch.exp.cables': 'Kabelliste (CSV)',
   'sch.exp.cablesNote': 'Strom- und DMX-Wege mit Länge und Stecker – das, was MVR nicht trägt.',
   'sch.exp.colours': 'Farbliste (CSV)',
   'sch.exp.coloursNote': 'Gel-Schnitte je Code – für Farb-Bestellung & Vorbereitung.',
   'sch.exp.console': 'Patch fürs Pult',
+  'sch.exp.consoleDrop.address': 'ohne DMX-Adresse – es gibt nichts zu patchen',
+  'sch.exp.consoleDrop.channel': 'ohne Kanalnummer – das Pult spricht Geräte über den Kanal an',
+  'sch.exp.consoleDrop.type':
+    'ohne Gerätetyp – Eos verwirft solche Zeilen beim Import, ohne es zu sagen',
   'sch.exp.consoleDropped': '{n} von {m} Zeilen gehen NICHT mit:',
+  'sch.exp.consoleName.csv': 'CSV (kleinster gemeinsamer Nenner)',
+  'sch.exp.consoleName.eos': 'ETC Eos (Lightwright-Import, .txt)',
+  'sch.exp.consoleNote.csv':
+    'Komma-getrennt und CRLF — nicht das Semikolon der deutschen Excel-Ausgaben: diese Datei liest eine Maschine, kein Tabellenblatt.',
+  'sch.exp.consoleNote.eos':
+    'Tabulator-getrennt, Windows-Zeilenenden (CRLF), Endung .txt — so und nicht anders nimmt Eos die Datei an. Und: Eos übernimmt NUR Zeilen, deren Device Type in seiner Bibliothek steht. Welche das ist, weiß dieser Rechner nicht.',
   'sch.exp.consoleUnverifiable':
     'Ob die übrigen {n} Zeilen ankommen, hängt an der Geräte-Bibliothek des Pults. Das kann dieser Rechner nicht wissen — geprüft wird es beim Import.',
   'sch.exp.groups': 'Gruppen-Blatt (CSV)',
@@ -817,7 +828,11 @@ export const de: Record<string, string> = {
     'Lampen mit Positionen & Patch – öffnet in Capture, grandMA3, WYSIWYG, Vectorworks, BlenderDMX.',
   'sch.exp.mvrTurned':
     'Ältere Exporte zeigten die Bühne spiegelverkehrt. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import auf die richtige Seite.',
+  'sch.exp.omit.addresses': 'Lampe(n) ohne DMX-Adresse',
+  'sch.exp.omit.badAddresses': 'Lampe(n) mit einer Adresse, die nicht in die Datei passt',
+  'sch.exp.omit.badChannels': 'Lampe(n) mit einem Kanal, der nicht in die Datei passt',
   'sch.exp.omit.cables': 'Kabelweg(e)',
+  'sch.exp.omit.channels': 'Lampe(n) ohne Kanal',
   'sch.exp.omit.circuits': 'Kreis(e)',
   'sch.exp.omit.gels': 'Lampe(n) mit Folie',
   'sch.exp.omit.groups': 'Gruppe(n)',
@@ -825,8 +840,16 @@ export const de: Record<string, string> = {
   'sch.exp.omit.rotations': 'gedrehte Lampe(n)',
   'sch.exp.omit.trusses': 'Traverse(n)',
   'sch.exp.omit.units': 'Lampe(n) mit anderer Unit-Nummer',
+  'sch.exp.omitNote.addresses':
+    'Auch in der Datei steht keine. Trage Universe und Adresse ein (bei einer Lampe am Dimmer die Adresse des Dimmers) oder patche sie im anderen Programm.',
+  'sch.exp.omitNote.badAddresses':
+    'In der Datei steht keine. Hinein passen nur Universe 1 bis 63999 und Adresse 1 bis 512. Universe 0 gibt es in Art-Net, aber nicht in MVR. Berichtige einen Tippfehler hier, sonst patche diese Lampen im anderen Programm.',
+  'sch.exp.omitNote.badChannels':
+    'MVR nimmt nur ganze Zahlen, hier von 0 bis 999999999. Diese Lampen bekommen stattdessen eine freie Nummer hinter deinem höchsten Kanal.',
   'sch.exp.omitNote.cables':
     'MVR hat keine Kabel — nimm die Kabelliste (CSV) mit; die Wege stehen dort mit Länge und Stecker.',
+  'sch.exp.omitNote.channels':
+    'MVR verlangt für jede Lampe eine Nummer. Diese bekommen freie Nummern hinter deinem höchsten Kanal, und beim nächsten Export können es andere sein. Vergib Kanäle, bevor du im anderen Programm mit der Datei arbeitest.',
   'sch.exp.omitNote.circuits':
     'MVR hat kein Feld für Kreise, Phasen und Last — nimm die Kreisliste (CSV) mit.',
   'sch.exp.omitNote.gels':
@@ -840,10 +863,12 @@ export const de: Record<string, string> = {
   'sch.exp.omitNote.trusses':
     'MVR bildet hier nur die Lampen ab — die Traversen sind nicht in der Datei.',
   'sch.exp.omitNote.units':
-    'MVR nimmt nur eine ganze Zahl: Aus F1 wird 1, und ein Text ohne eindeutige Zahl bekommt die Fixture-ID. Der volle Text steht vorn im Namen.',
+    'MVR nimmt nur eine ganze Zahl: Aus F1 wird 1, und ein Text ohne eindeutige Zahl wird 0. Der volle Text steht vorn im Namen.',
   'sch.exp.schedule': 'Instrument Schedule (CSV)',
   'sch.exp.scheduleNote': 'Patch, Position, Gel & Zweck je Leuchte – für Tabellenkalkulation.',
   'sch.exp.shop': 'Bestellliste (CSV)',
+  'sch.exp.shopGap.gobos': 'Gobos / Schablonen',
+  'sch.exp.shopGap.infrastructure': 'Infrastruktur mit Anschluss-Angaben',
   'sch.exp.shopGaps': 'Nicht aus diesem Plan:',
   'sch.exp.shopNote':
     'Bedarf aus dem Plan, gedeckt aus dem Lager: eigen, fremd (kommt zurück) und was übrig bleibt.',
@@ -896,6 +921,7 @@ export const de: Record<string, string> = {
   'sch.noPurpose': 'Ohne Zweck',
   'sch.noneAssigned': 'Keine Leuchten zugeordnet.',
   'sch.notes.add': 'Notiz anlegen',
+  'sch.notes.channel': 'Kanal',
   'sch.notes.done': 'erledigt',
   'sch.notes.hint':
     'Die Notizen bleiben in dieser Projektdatei. Sie gehen in keinen Fremdformat-Export (MVR, Venue-Austausch) — sie gehören dir, nicht der Show-Datei eines Pults.',
@@ -907,6 +933,9 @@ export const de: Record<string, string> = {
   'sch.notes.target': 'Ziel der Notiz',
   'sch.notes.truss': 'Traverse',
   'sch.of': 'von',
+  'sch.photo.acceptable': 'akzeptabel',
+  'sch.photo.good': 'gut',
+  'sch.photo.uneven': 'ungleichmäßig',
   'sch.photoEmpty': 'Keine beleuchteten Leuchten – Photometrie nicht verfügbar.',
   'sch.photoNote':
     'Richtwert (DIN EN 12464 / CIBSE): U0 ≥ 0,6 gut · ≥ 0,4 akzeptabel. Werte über die ausgeleuchtete Bühnenfläche (gleiche Engine wie die Heatmap).',
@@ -969,6 +998,8 @@ export const de: Record<string, string> = {
   'sch.truss': 'Traverse',
   'sch.type': 'Typ',
   'sch.types': 'Typen',
+  'sch.uni.artnetRange':
+    'Art-Net kennt nur Port-Adressen von 0 bis 32767 (Net 0-127, Sub-Net 0-15, Universe 0-15).',
   'sch.uni.csv': 'Universe-Blatt (CSV)',
   'sch.uni.diverge':
     'Ab hier lesen Art-Net und sACN verschieden — am Node stimmen Net und Sub-Net nicht mehr mit 0.',
@@ -977,8 +1008,11 @@ export const de: Record<string, string> = {
     'Die Angabe hängt am Projekt und geht mit in die Datei: die Zahl an der Leuchte war nie falsch, sie war unbestimmt.',
   'sch.uni.none':
     'Noch nichts gepatcht — sobald Universes vergeben sind, stehen hier beide Lesarten nebeneinander.',
+  'sch.uni.noReading': 'nicht darstellbar',
+  'sch.uni.notWhole': 'Keine ganze Zahl — ein Universe ist keine Nachkommastelle.',
   'sch.uni.note': 'Hinweis',
   'sch.uni.protocol': 'Die Universe-Zahlen dieses Plans sind',
+  'sch.uni.sacnRange': 'sACN kennt nur Universes von 1 bis 63999.',
   'sch.utilisation': 'Auslastung',
   'sch.wEach': 'W/Stk',
   'sch.wTotal': 'W ges.',

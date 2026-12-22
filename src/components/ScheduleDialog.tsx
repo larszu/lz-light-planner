@@ -14,8 +14,8 @@ import {
   preflight, preflightTable, type PreflightVerdict,
 } from '../core/preflight';
 import {
-  PROTOCOL_LABEL, UNIVERSE_HEADERS, artnetReading, readingsDiverge, sacnReading,
-  universeReading, universeReadings, universeTable, type DmxProtocol,
+  NO_READING, PROTOCOL_LABEL, UNIVERSE_HEADERS, artnetReading, readingsDiverge, sacnReading,
+  universeReading, universeReadings, universeTable, type DmxProtocol, type UniverseReading,
 } from '../core/universeIdentity';
 import {
   CIRCUIT_HEADERS, PHASE_HEADERS, PHASE_LABEL, TEMPLATE_LABEL, circuitLabel, circuitTable,
@@ -26,18 +26,18 @@ import {
   REPORTS, renderReport, reportGaps, reportTable, findReport,
 } from '../core/reportEngine';
 import {
-  DROP_LABEL, FORMATS, TARGETS, buildConsoleFile, consoleFileName, exportPreflight,
-  type ConsoleTarget,
+  FORMATS, TARGETS, buildConsoleFile, consoleFileName, exportPreflight,
+  type ConsoleTarget, type DropReason,
 } from '../core/consoleExport';
 import {
   CABLE_HEADERS, KIND_LABEL, LENGTH_BASIS_NOTE, cableGaps, cableRuns, cableTable, cableTotals,
 } from '../core/rigCables';
-import { shopOrder, shopOrderGaps, shopOrderTable } from '../core/shopOrder';
+import { shopOrder, shopOrderGaps, shopOrderTable, type ShopGapKind } from '../core/shopOrder';
 import {
   FIT_BASIS_NOTE, LABEL_DEFS, PADDING_MM, STOCKS, findLabelDef, findStock, labelSheet,
 } from '../core/labelSheet';
 import { useInventoryStore } from '../inventory/store';
-import { photometricReport, type EvalArea } from '../core/photometrics';
+import { photometricReport, type EvalArea, type PhotometricReport } from '../core/photometrics';
 import { buildMvr } from '../core/mvrExport';
 import {
   groupTable, mvrOmissions, resolveGroups, UNNAMED_GROUP, type OmissionKind,
@@ -124,6 +124,10 @@ const verdictText = (t: (k: string, de: string) => string, v: PreflightVerdict):
 
 const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
   switch (kind) {
+    case 'addresses': return t('sch.exp.omit.addresses', 'fixture(s) without a DMX address');
+    case 'badAddresses': return t('sch.exp.omit.badAddresses', 'fixture(s) with an address that does not fit into the file');
+    case 'channels': return t('sch.exp.omit.channels', 'fixture(s) without a channel');
+    case 'badChannels': return t('sch.exp.omit.badChannels', 'fixture(s) with a channel that does not fit into the file');
     case 'trusses': return t('sch.exp.omit.trusses', 'truss(es)');
     case 'groups': return t('sch.exp.omit.groups', 'group(s)');
     case 'gels': return t('sch.exp.omit.gels', 'fixture(s) with gel');
@@ -137,14 +141,68 @@ const omissionNoun = (t: (k: string, de: string) => string, kind: OmissionKind):
 
 const omissionNote = (t: (k: string, de: string) => string, kind: OmissionKind): string => {
   switch (kind) {
+    case 'addresses': return t('sch.exp.omitNote.addresses', 'The file gives them no address either. Enter a universe and an address (for a fixture on a dimmer, the address of the dimmer), or patch them in the other program.');
+    case 'badAddresses': return t('sch.exp.omitNote.badAddresses', 'The file gives them no address. It only takes universe 1 to 63999 and address 1 to 512. Universe 0 exists in Art-Net, but not in MVR. Correct a typing error here, otherwise patch these fixtures in the other program.');
+    case 'channels': return t('sch.exp.omitNote.channels', 'MVR needs a number for every fixture. These get free numbers after your highest channel, and they can change with the next export. Give out channels before you work with the file in the other program.');
+    case 'badChannels': return t('sch.exp.omitNote.badChannels', 'MVR only takes whole numbers, here from 0 to 999999999. These fixtures get a free number after your highest channel instead.');
     case 'trusses': return t('sch.exp.omitNote.trusses', 'This export only holds the fixtures. The trusses are not in the file.');
     case 'rotations': return t('sch.exp.omitNote.rotations', 'The file says where a fixture hangs and where it points, not how its body is turned around the beam. Turn oval beams and barn doors again in the other program.');
-    case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number gets the fixture ID. The full label stays at the start of the name.');
+    case 'units': return t('sch.exp.omitNote.units', 'MVR only takes a whole number: F1 becomes 1, and a label without one clear number becomes 0. The full label stays at the start of the name.');
     case 'groups': return t('sch.exp.omitNote.groups', 'The MVR format has no groups. Take the group sheet (CSV) along to rebuild them at the console in minutes.');
     case 'gels': return t('sch.exp.omitNote.gels', 'Gels are not in the MVR file. Use the colour list (CSV) for them.');
     case 'notes': return t('sch.exp.omitNote.notes', 'Work notes stay in your own project on purpose and go into no foreign-format export.');
     case 'circuits': return t('sch.exp.omitNote.circuits', 'MVR has no field for circuits, phases and load. Take the circuit list (CSV) along.');
     case 'cables': return t('sch.exp.omitNote.cables', 'MVR has no cables. Take the cable list (CSV) along, it holds every run with length and connector.');
+  }
+};
+
+// Die Universe-Tabelle geht auch als CSV hinaus und hat dafuer ihre eigenen
+// Texte (`universeTable`). Auf dem Schirm steht die Sprache des Nutzers.
+const readingText = (t: (k: string, de: string) => string, reading: string): string =>
+  (reading === NO_READING ? t('sch.uni.noReading', 'not possible') : reading);
+
+const universeProblem = (t: (k: string, de: string) => string, r: UniverseReading): string | null => {
+  if (!r.problem) return null;
+  if (!Number.isInteger(r.value)) return t('sch.uni.notWhole', 'Not a whole number \u2014 a universe has no decimals.');
+  return r.protocol === 'artnet'
+    ? t('sch.uni.artnetRange', 'Art-Net only has port addresses from 0 to 32767 (Net 0-127, Sub-Net 0-15, Universe 0-15).')
+    : t('sch.uni.sacnRange', 'sACN only has universes from 1 to 63999.');
+};
+
+const ratingText = (t: (k: string, de: string) => string, rating: PhotometricReport['rating']): string => {
+  switch (rating) {
+    case 'gut': return t('sch.photo.good', 'good');
+    case 'akzeptabel': return t('sch.photo.acceptable', 'acceptable');
+    case 'ungleichmäßig': return t('sch.photo.uneven', 'uneven');
+  }
+};
+
+const shopGapName = (t: (k: string, de: string) => string, kind: ShopGapKind): string => {
+  switch (kind) {
+    case 'gobos': return t('sch.exp.shopGap.gobos', 'Gobos / templates');
+    case 'infrastructure': return t('sch.exp.shopGap.infrastructure', 'Infrastructure with connector details');
+  }
+};
+
+const consoleName = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+  switch (target) {
+    case 'eos-lightwright': return t('sch.exp.consoleName.eos', 'ETC Eos (Lightwright import, .txt)');
+    case 'csv': return t('sch.exp.consoleName.csv', 'CSV (lowest common denominator)');
+  }
+};
+
+const consoleNote = (t: (k: string, de: string) => string, target: ConsoleTarget): string => {
+  switch (target) {
+    case 'eos-lightwright': return t('sch.exp.consoleNote.eos', 'Separated by tabs, Windows line endings (CRLF), file name ending in .txt: Eos accepts the file this way only. Eos also takes ONLY rows whose device type is in its own library. This computer cannot know which ones those are.');
+    case 'csv': return t('sch.exp.consoleNote.csv', 'Separated by commas, with CRLF line endings, not by the semicolon of a German Excel file: a machine reads this file, not a spreadsheet.');
+  }
+};
+
+const dropNote = (t: (k: string, de: string) => string, reason: DropReason): string => {
+  switch (reason) {
+    case 'no-channel': return t('sch.exp.consoleDrop.channel', 'no channel number \u2013 the console finds fixtures by their channel');
+    case 'no-address': return t('sch.exp.consoleDrop.address', 'no DMX address \u2013 there is nothing to patch');
+    case 'no-type': return t('sch.exp.consoleDrop.type', 'no fixture type \u2013 Eos drops such rows on import without saying so');
   }
 };
 
@@ -568,7 +626,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                   Falschauskunft, die erst am Pult auffaellt: der Zettel sagt
                   „braucht keine Adresse", und im Rig fehlt das Geraet. */}
               <td>{f.universe != null && f.dmxAddress != null
-                ? `${universeReading(f.universe, dmxProtocol).primary}.${f.dmxAddress}`
+                ? `${readingText(t, universeReading(f.universe, dmxProtocol).primary)}.${f.dmxAddress}`
                 : footprintOrNull(f) === null
                   ? t('sch.noMode', 'no mode')
                   : footprint(f) === 0 ? t('sch.dimmer', 'Dimmer') : '–'}</td>
@@ -645,13 +703,13 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                     aber die andere bleibt sichtbar. Sie wegzulassen hiesse,
                     genau die Gegenprobe zu streichen, um die es hier geht. */}
                 <td className={dmxProtocol === 'artnet' ? 'row-conflict' : undefined}>
-                  {artnetReading(r.value)}
+                  {readingText(t, artnetReading(r.value))}
                 </td>
                 <td className={dmxProtocol === 'sacn' ? 'row-conflict' : undefined}>
-                  {sacnReading(r.value)}
+                  {readingText(t, sacnReading(r.value))}
                 </td>
                 <td>
-                  {r.problem ?? (readingsDiverge(r.value)
+                  {universeProblem(t, r) ?? (readingsDiverge(r.value)
                     ? t('sch.uni.diverge', 'From here Art-Net and sACN read differently \u2014 at the node, Net and Sub-Net are no longer 0.')
                     : '\u2014')}
                 </td>
@@ -665,7 +723,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
       </div>
       {colors.length > 0 && (
         <>
-          <h4 className="schedule-subhead">Farben &amp; Verbrauch ({colors.reduce((s, c) => s + c.count, 0)} Schnitte)</h4>
+          <h4 className="schedule-subhead">{format(t('sch.coloursHead', 'Colours & gel use ({n} cuts)'), { n: colors.reduce((s, c) => s + c.count, 0) })}</h4>
           <table className="schedule-table">
             <thead><tr><th>{t('sch.qty', 'Qty')}</th><th>{t('sch.colour', 'Colour')}</th><th>{t('sch.brandCode', 'Brand / code')}</th><th>{t('sch.name', 'Name')}</th><th>{t('sch.type', 'Type')}</th></tr></thead>
             <tbody>
@@ -691,7 +749,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           <div className="magic-chips">
             {g.fs.map((f) => (
               <button key={f.id} className={`magic-chip ${f.focused ? 'focused' : ''}`} onClick={() => onLocate([f.id])}
-                title={`${f.fixture.name} · ${f.x},${f.y} · ${f.mountingHeight} m${f.focused ? ' · fokussiert' : ''}`}>
+                title={`${f.fixture.name} · ${f.x},${f.y} · ${f.mountingHeight} m${f.focused ? ` · ${t('sch.focused', 'focused')}` : ''}`}>
                 <span className="mc-tint" style={{ background: cssRgb(cctToRgb(getFixtureCCT(f))) }} />
                 <span className="mc-ch">{f.channel ?? '–'}</span>
                 <span className="mc-meta">
@@ -717,6 +775,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   const noteGroups = groupNotes(workNotes, fixtures, trusses, {
     plan: t('sch.notes.plan', 'Whole plan'),
     truss: t('sch.notes.truss', 'Truss'),
+    channel: t('sch.notes.channel', 'Channel'),
   });
   const verwaist = staleNotes(workNotes, fixtures, trusses);
   const submitNote = () => {
@@ -1216,7 +1275,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
         <div className="schedule-card"><span className="sc-val">{lx(photo.min)} lx</span><span className="sc-label">{t('sch.min', 'Minimum')}</span></div>
         <div className="schedule-card"><span className="sc-val">{lx(photo.max)} lx</span><span className="sc-label">{t('sch.max', 'Maximum')}</span></div>
         <div className={`schedule-card photo-${photo.u0 >= 0.6 ? 'ok' : photo.u0 >= 0.4 ? 'warn' : 'bad'}`}>
-          <span className="sc-val">{photo.u0.toFixed(2)}</span><span className="sc-label">U0 = Emin/Eavg · {photo.rating}</span>
+          <span className="sc-val">{photo.u0.toFixed(2)}</span><span className="sc-label">U0 = Emin/Eavg · {ratingText(t, photo.rating)}</span>
         </div>
         <div className="schedule-card"><span className="sc-val">{photo.u2.toFixed(2)}</span><span className="sc-label">U2 = Emin/Emax</span></div>
         <div className="schedule-card"><span className="sc-val">{photo.areaM2.toFixed(1)} m²</span><span className="sc-label">{t('sch.lit', 'lit')}</span></div>
@@ -1253,7 +1312,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
       {circuits.length > 0 && (
         <div className="circuit-strip">
           {circuits.map((c) => (
-            <div key={c.index} className="circuit-chip" title={`${c.fixtureCount} Leuchten · ${c.watts} W`}>
+            <div key={c.index} className="circuit-chip" title={`${c.fixtureCount} ${t('sch.fixtures', 'fixtures')} · ${c.watts} W`}>
               <span className="cc-name">C{c.index}</span>
               <span className={`cc-bar ${utilClass(c.utilization)}`}><i style={{ width: `${Math.min(100, c.utilization * 100)}%` }} /></span>
               <span className="cc-val">{c.watts} W</span>
@@ -1499,7 +1558,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
           {bestellLuecken.length > 0 && (
             <span className="prop-derived">
               {t('sch.exp.shopGaps', 'Not from this plan:')}{' '}
-              {bestellLuecken.map((g) => g.label).join(' · ')}
+              {bestellLuecken.map((g) => shopGapName(t, g.kind)).join(' · ')}
             </span>
           )}
         </div>
@@ -1536,10 +1595,10 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
               style={{ marginRight: 8 }}
             >
               {TARGETS.map((id) => (
-                <option key={id} value={id}>{FORMATS[id].label}</option>
+                <option key={id} value={id}>{consoleName(t, id)}</option>
               ))}
             </select>
-            {pultVorschau.note}
+            {consoleNote(t, consoleTarget)}
           </span>
           {/* Was NICHT mitgeht, mit Grund — vor dem Speichern. Eine Datei,
               die stillschweigend die Haelfte verliert, ist schlimmer als
@@ -1552,7 +1611,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
                 .replace('{m}', String(fixtures.length))}
               {' '}
               {[...new Set(pultVorschau.dropped.map((d) => d.reason))]
-                .map((r) => DROP_LABEL[r]).join(' · ')}
+                .map((r) => dropNote(t, r)).join(' · ')}
             </span>
           )}
           {pultVorschau.unverifiable > 0 && (

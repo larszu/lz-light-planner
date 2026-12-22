@@ -113,8 +113,8 @@ export interface NoteGroup {
 }
 
 /** Beschriftung einer Leuchte, so wie sie in der Liste steht. */
-export const fixtureLabel = (f: PlacedFixture): string =>
-  [f.channel != null ? `Kanal ${f.channel}` : f.unitNumber, f.fixture?.name]
+export const fixtureLabel = (f: PlacedFixture, channel = 'Kanal'): string =>
+  [f.channel != null ? `${channel} ${f.channel}` : f.unitNumber, f.fixture?.name]
     .filter(Boolean)
     .join(' · ') || f.id;
 
@@ -129,7 +129,7 @@ export function groupNotes(
   notes: readonly WorkNote[],
   fixtures: readonly PlacedFixture[],
   trusses: readonly Truss[],
-  labels: { plan: string; truss: string } = { plan: 'Ganzer Plan', truss: 'Traverse' },
+  labels: { plan: string; truss: string; channel?: string } = { plan: 'Ganzer Plan', truss: 'Traverse' },
 ): NoteGroup[] {
   const fById = new Map(fixtures.map((f) => [f.id, f]));
   const tById = new Map(trusses.map((t) => [t.id, t]));
@@ -157,7 +157,7 @@ export function groupNotes(
 
   for (const f of fixtures) {
     push(
-      fixtureLabel(f),
+      fixtureLabel(f, labels.channel),
       { kind: 'fixture', fixtureId: f.id },
       notes.filter((n) => n.target.kind === 'fixture' && n.target.fixtureId === f.id),
     );
