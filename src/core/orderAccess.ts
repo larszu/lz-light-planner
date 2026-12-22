@@ -39,6 +39,8 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { sourceText, type Translate } from './text';
+
 /**
  * Der Zustand der Show.
  *
@@ -67,23 +69,20 @@ export interface AccessCheck {
   reason: string | null;
 }
 
-export const OBSERVER_REASON =
-  'Zuschauer lesen mit und ändern nichts. Wer eintragen soll, braucht eine Rolle.';
+export const observerReason = (t: Translate = sourceText): string =>
+  t('order.observer', 'Observers read along and change nothing. Anyone who should enter something needs a role.');
 
-export const FOREIGN_COLUMN_REASON =
-  'Diese Spalte gehört einer anderen Rolle. Mitlesen ja, ändern nein — sonst '
-  + 'wäre die gemeinsame Liste wieder die, die jeder überschreibt.';
+export const foreignColumnReason = (t: Translate = sourceText): string =>
+  t('order.foreignColumn', 'This column belongs to another role. Reading is fine, changing is not — otherwise the shared list would again be the one everybody overwrites.');
 
-export const UNOWNED_REASON =
-  'Für diese Spalte ist keine Rolle erklärt. Ohne erklärten Eigentümer ändert '
-  + 'sie niemand — eine Spalte, die versehentlich ohne Eigentümer entstand, '
-  + 'wäre sonst für alle offen.';
+export const unownedReason = (t: Translate = sourceText): string =>
+  t('order.unowned', 'No role is declared for this column. Without a declared owner nobody changes it — a column created without an owner by mistake would otherwise be open to everyone.');
 
-export const LIVE_REASON =
-  'Die Show läuft. Ab hier wird nichts mehr geändert — auch nicht von der '
-  + 'Regie. Eine Sperre, die für den Wichtigsten nicht gilt, ist keine.';
+export const liveReason = (t: Translate = sourceText): string =>
+  t('order.live', 'The show is running. Nothing is changed from here on — not by the director either. A lock that does not hold for the most important person is none.');
 
-export const UNKNOWN_COLUMN_REASON = 'Diese Spalte gibt es nicht (mehr).';
+export const unknownColumnReason = (t: Translate = sourceText): string =>
+  t('order.unknownColumn', 'This column does not exist (any more).');
 
 /**
  * Darf `role` die Spalte `columnId` ändern?
@@ -101,13 +100,14 @@ export function canEditColumn(
   role: RoleId,
   columnId: string,
   show: ShowState,
+  t: Translate = sourceText,
 ): AccessCheck {
-  if (show === 'live') return { ok: false, reason: LIVE_REASON };
+  if (show === 'live') return { ok: false, reason: liveReason(t) };
   const col = columns.find((c) => c.id === columnId);
-  if (!col) return { ok: false, reason: UNKNOWN_COLUMN_REASON };
-  if (role === null) return { ok: false, reason: OBSERVER_REASON };
-  if (col.ownerRole === undefined) return { ok: false, reason: UNOWNED_REASON };
-  if (col.ownerRole !== role) return { ok: false, reason: FOREIGN_COLUMN_REASON };
+  if (!col) return { ok: false, reason: unknownColumnReason(t) };
+  if (role === null) return { ok: false, reason: observerReason(t) };
+  if (col.ownerRole === undefined) return { ok: false, reason: unownedReason(t) };
+  if (col.ownerRole !== role) return { ok: false, reason: foreignColumnReason(t) };
   return { ok: true, reason: null };
 }
 

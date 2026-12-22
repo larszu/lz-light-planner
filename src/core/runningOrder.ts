@@ -45,6 +45,8 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
+
 /** Was der Ablauf von einem Eintrag wissen muss. Mehr braucht er nicht. */
 export interface OrderItem {
   id: string;
@@ -105,11 +107,11 @@ export interface ParentCheck {
   reason: string | null
 }
 
-export const CYCLE_REASON =
-  'Ein Eintrag kann nicht unter sich selbst hängen — weder unmittelbar noch über '
-  + 'seine eigenen Teil-Einträge. Sonst hätte der Ablauf kein Ende und keine Spitze.';
+export const cycleReason = (t: Translate = sourceText): string =>
+  t('order.cycle', 'An entry cannot hang under itself — neither directly nor through its own sub-entries. The running order would have no end and no top.');
 
-export const MISSING_REASON = 'Diesen Eintrag gibt es nicht (mehr).';
+export const missingReason = (t: Translate = sourceText): string =>
+  t('order.missing', 'This entry does not exist (any more).');
 
 /**
  * Was in der Nummern-Spalte steht, wenn der Eintrag keine Stelle im Ablauf hat.
@@ -129,13 +131,14 @@ export function canParent(
   items: readonly OrderItem[],
   id: string,
   parentId: string | null,
+  t: Translate = sourceText,
 ): ParentCheck {
   if (parentId === null) return { ok: true, reason: null };
   if (!items.some((i) => i.id === id) || !items.some((i) => i.id === parentId)) {
-    return { ok: false, reason: MISSING_REASON };
+    return { ok: false, reason: missingReason(t) };
   }
-  if (id === parentId) return { ok: false, reason: CYCLE_REASON };
-  if (hasAncestor(items, parentId, id)) return { ok: false, reason: CYCLE_REASON };
+  if (id === parentId) return { ok: false, reason: cycleReason(t) };
+  if (hasAncestor(items, parentId, id)) return { ok: false, reason: cycleReason(t) };
   return { ok: true, reason: null };
 }
 
@@ -149,7 +152,10 @@ export function canParent(
  * damit das, was der Nutzer sieht und mit den Pfeilen aendert — es gibt keine
  * verborgene zweite Ordnung, die man beim Verschieben mitpflegen muesste.
  */
-export function runningOrder<T extends OrderItem>(items: readonly T[]): RunningOrder<T> {
+export function runningOrder<T extends OrderItem>(
+  items: readonly T[],
+  t: Translate = sourceText,
+): RunningOrder<T> {
   const ids = new Set(items.map((i) => i.id));
   const rows: OrderRow<T>[] = [];
 
@@ -196,14 +202,14 @@ export function runningOrder<T extends OrderItem>(items: readonly T[]): RunningO
     gaps.push({
       kind: 'orphan',
       ids: waisen.map((i) => i.id),
-      message: `${waisen.length} Eintrag/Einträge hängen unter einem gelöschten Eintrag. Sie stehen am Ende — sortiere sie ein oder hänge sie um.`,
+      message: format(t('order.gap.orphan', '{n} entry/entries hang under a deleted entry. They are at the end — sort them in or move them to another entry.'), { n: waisen.length }),
     });
   }
   if (imKreis.length > 0) {
     gaps.push({
       kind: 'cycle',
       ids: imKreis.map((i) => i.id),
-      message: `${imKreis.length} Eintrag/Einträge hängen im Kreis oder unter einem und haben damit keine Stelle im Ablauf.`,
+      message: format(t('order.gap.cycle', '{n} entry/entries hang in a loop or below one and so have no place in the running order.'), { n: imKreis.length }),
     });
   }
   return { rows, gaps };

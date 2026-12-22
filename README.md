@@ -138,7 +138,7 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - **Central project number.** In the desktop app, a project file that lies in a folder (or below one) with a `.lzm-projekt.json` marker gets the number in it (`2026_NNN`; the old `P2026-NNN` is still read) as *Project no.* when you open or save it. It shows before the project name in the header and in the plot title block. An existing entry is never overwritten, and no network is needed; in the browser the field is typed in by hand (*Save project*).
 - File menu with undo / redo, and export of the current view as PNG, JPG or PDF
 - **Print the light plot as PDF on a real sheet** — A4 to A0+, portrait or landscape, margin, optional title block with legend and scale bar. The plan is placed centred and never distorted, so the scale bar on it stays true. "Original" keeps the old behaviour: the page is as large as the drawing.
-- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table)
+- Every list you can export as CSV is also available as a typeset PDF (searchable text, not a photo of a table). Lists, sheets and check results come in the language of the interface; the number that identifies a printed version does not depend on it
 
 ---
 
@@ -198,7 +198,10 @@ different places depending on the repo.
 Adding a language touches no logic: drop a `src/i18n/<code>.ts` next to `de.ts`,
 register it in `src/i18n/index.ts`, done. `npm run lang:check` measures the
 fallbacks, fails on any line in the other language, and separately counts
-visible text that was never wrapped at all. The machine-readable copy of this
+visible text that was never wrapped at all. It also reads every string in
+`src/`, including the calculation modules in `src/core/`: those take the
+translator as their last argument (`src/core/text.ts`) instead of returning
+fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
 **App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and

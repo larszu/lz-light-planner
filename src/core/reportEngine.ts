@@ -36,6 +36,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import type { StampCell } from './documentStamp';
 import {
@@ -45,9 +46,9 @@ import {
 export interface ReportDef {
   id: string;
   /** Der Name auf dem Blatt, deutsch (Quell-Sprache). */
-  label: string;
+  label: (t: Translate) => string;
   /** Wozu es dient — steht in der Auswahl, damit niemand raten muss. */
-  purpose: string;
+  purpose: (t: Translate) => string;
   columns: FieldId[];
   /** Wonach sortiert wird, in dieser Reihenfolge. */
   sort: FieldId[];
@@ -68,6 +69,8 @@ export interface RenderedReport {
   rows: StampCell[][];
   /** Eine Gruppe je Wert; ohne `groupBy` genau eine mit leerem `key`. */
   groups: ReportGroup[];
+  /** Name des Gruppierungsfeldes in der Sprache des Blattes; leer ohne Gruppierung. */
+  groupName: string;
 }
 
 /**
@@ -133,7 +136,13 @@ export function renderReport(
     groups = [...m].map(([key, r]) => ({ key, rows: r }));
   }
 
-  return { def, header: def.columns.map((id) => FIELDS[id].label), rows, groups };
+  return {
+    def,
+    header: def.columns.map((id) => FIELDS[id].label(ctx.t)),
+    rows,
+    groups,
+    groupName: def.groupBy ? FIELDS[def.groupBy].label(ctx.t) : '',
+  };
 }
 
 /**
@@ -145,47 +154,47 @@ export function renderReport(
 export const REPORTS: readonly ReportDef[] = [
   {
     id: 'hookup',
-    label: 'Channel Hookup',
-    purpose: 'Kanal für Kanal: was hängt wo, mit welcher Farbe und welchem Zweck.',
+    label: (t) => t('sch.rep.hookup', 'Channel hookup'),
+    purpose: (t) => t('sch.rep.hookup.purpose', 'Channel by channel: what hangs where, with which colour and which purpose.'),
     columns: ['channel', 'unit', 'type', 'truss', 'position', 'purpose', 'gel', 'dmx'],
     sort: ['channel'],
   },
   {
     id: 'dimmer',
-    label: 'Dimmer- / Kreis-Plan',
-    purpose: 'Nach Steckplatz sortiert — die Reihenfolge, in der jemand am Steckfeld arbeitet.',
+    label: (t) => t('sch.rep.dimmer', 'Dimmer / circuit schedule'),
+    purpose: (t) => t('sch.rep.dimmer.purpose', 'Sorted by outlet — the order in which someone works at the patch bay.'),
     columns: ['circuit', 'phase', 'channel', 'unit', 'type', 'watt'],
     sort: ['circuit', 'channel'],
     groupBy: 'circuit',
   },
   {
     id: 'dmx',
-    label: 'DMX-Adressen',
-    purpose: 'Nach Universe und Adresse — für den Patch am Pult und die Kontrolle am Node.',
+    label: (t) => t('sch.rep.dmx', 'DMX addresses'),
+    purpose: (t) => t('sch.rep.dmx.purpose', 'By universe and address — for patching at the console and checking at the node.'),
     columns: ['universe', 'address', 'footprint', 'channel', 'type', 'dmx'],
     sort: ['universe', 'address'],
     groupBy: 'universe',
   },
   {
     id: 'color',
-    label: 'Farb-Plan',
-    purpose: 'Nach Folie gruppiert — was zu schneiden ist und wohin es kommt.',
+    label: (t) => t('sch.rep.color', 'Colour schedule'),
+    purpose: (t) => t('sch.rep.color.purpose', 'Grouped by gel — what to cut and where it goes.'),
     columns: ['gel', 'channel', 'unit', 'type', 'truss', 'purpose'],
     sort: ['gel', 'channel'],
     groupBy: 'gel',
   },
   {
     id: 'positions',
-    label: 'Positions-Liste',
-    purpose: 'Nach Traverse gruppiert — die Liste, mit der aufgebaut wird.',
+    label: (t) => t('sch.rep.positions', 'Position list'),
+    purpose: (t) => t('sch.rep.positions.purpose', 'Grouped by truss — the list the crew rigs from.'),
     columns: ['truss', 'unit', 'channel', 'type', 'position', 'height', 'weight'],
     sort: ['truss', 'unit'],
     groupBy: 'truss',
   },
   {
     id: 'focus',
-    label: 'Fokus-Liste',
-    purpose: 'Was noch einzurichten ist — Unfokussiertes steht oben.',
+    label: (t) => t('sch.rep.focus', 'Focus list'),
+    purpose: (t) => t('sch.rep.focus.purpose', 'What still has to be focused — unfocused fixtures come first.'),
     columns: ['channel', 'unit', 'type', 'purpose', 'focused', 'focusNote'],
     sort: ['focused', 'channel'],
   },
@@ -206,24 +215,27 @@ export interface ReportGap {
   message: string;
 }
 
-const GEFORDERT: readonly { label: string; needs: string }[] = [
-  { label: 'Channel Hookup', needs: 'channel' },
-  { label: 'Dimmer- / Kreis-Plan', needs: 'circuit' },
-  { label: 'DMX-Adressen', needs: 'address' },
-  { label: 'Farb-Plan', needs: 'gel' },
-  { label: 'Positions-Liste', needs: 'truss' },
-  { label: 'Gobo-Plan', needs: 'gobo' },
-  { label: 'Leistungs-Übersicht', needs: 'watt' },
+const GEFORDERT: readonly { label: (t: Translate) => string; needs: string }[] = [
+  { label: (t) => t('sch.rep.hookup', 'Channel hookup'), needs: 'channel' },
+  { label: (t) => t('sch.rep.dimmer', 'Dimmer / circuit schedule'), needs: 'circuit' },
+  { label: (t) => t('sch.rep.dmx', 'DMX addresses'), needs: 'address' },
+  { label: (t) => t('sch.rep.color', 'Colour schedule'), needs: 'gel' },
+  { label: (t) => t('sch.rep.positions', 'Position list'), needs: 'truss' },
+  { label: (t) => t('sch.rep.gobo', 'Gobo schedule'), needs: 'gobo' },
+  { label: (t) => t('sch.rep.power', 'Power overview'), needs: 'watt' },
 ];
 
-export function reportGaps(): ReportGap[] {
+export function reportGaps(t: Translate = sourceText): ReportGap[] {
   const vorhanden = new Set<string>(ALL_FIELDS);
   return GEFORDERT
     .filter((g) => !vorhanden.has(g.needs))
     .map((g) => ({
-      ...g,
-      message: `„${g.label}" braucht ein Feld „${g.needs}" — das Modell führt es nicht. `
-        + 'Das Blatt entsteht, sobald das Feld da ist; erfunden wird es nicht.',
+      needs: g.needs,
+      label: g.label(t),
+      message: format(
+        t('sch.rep.gap', '"{sheet}" needs a field "{field}" that the model does not have. The sheet appears as soon as the field exists; nothing is made up.'),
+        { sheet: g.label(t), field: g.needs },
+      ),
     }));
 }
 
@@ -240,7 +252,7 @@ export function reportTable(r: RenderedReport): { header: string[]; rows: StampC
   if (!r.def.groupBy) return { header: r.header, rows: r.rows };
   const rows: StampCell[][] = [];
   for (const g of r.groups) {
-    rows.push([`${FIELDS[r.def.groupBy].label}: ${g.key}`, ...Array(r.header.length - 1).fill('')]);
+    rows.push([`${r.groupName}: ${g.key}`, ...Array(r.header.length - 1).fill('')]);
     rows.push(...g.rows);
   }
   return { header: r.header, rows };

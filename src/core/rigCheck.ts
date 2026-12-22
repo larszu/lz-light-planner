@@ -2,6 +2,7 @@
 // like Lightwright run: overlapping DMX, duplicate channels, un-patched movers,
 // overloaded trusses and an electrical-load sanity check. Pure data in, a flat
 // list of issues out (sorted worst-first) for a report panel.
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture, Truss } from '../types';
 import {
   findPatchConflicts, footprint, footprintOrNull, modeOf, computePower, trussLoads,
@@ -49,6 +50,7 @@ export function rigCheck(
    * die ausgeglichene Annahme, die sie bisher war.
    */
   template: PhaseTemplate = DEFAULT_TEMPLATE,
+  t: Translate = sourceText,
 ): RigIssue[] {
   const issues: RigIssue[] = [];
   if (fixtures.length === 0) return issues;
@@ -60,7 +62,7 @@ export function rigCheck(
   // das die gefaehrliche Richtung.
   const ohneGewicht = fixtures.filter((f) => !(f.fixture.weight > 0));
   const ohneLeistung = fixtures.filter((f) => !(f.fixture.wattage > 0));
-  const traglastGeraten = trusses.some((t) => !(t.capacity && t.capacity > 0));
+  const traglastGeraten = trusses.some((x) => !(x.capacity && x.capacity > 0));
   const lastBasis: IssueBasis =
     (ohneGewicht.length > 0 || traglastGeraten) ? 'assumed' : 'measured';
   const stromBasis: IssueBasis = ohneLeistung.length > 0 ? 'assumed' : 'measured';
@@ -68,7 +70,7 @@ export function rigCheck(
   // 1) Overlapping DMX addresses (same universe, ranges intersect).
   const conflicts = findPatchConflicts(fixtures);
   if (conflicts.size > 0) {
-    issues.push({ severity: 'error', message: `${conflicts.size} Leuchte(n) mit überlappender DMX-Adresse`, ids: [...conflicts] });
+    issues.push({ severity: 'error', message: format(t('rig.overlap', '{n} fixture(s) with overlapping DMX addresses'), { n: conflicts.size }), ids: [...conflicts] });
   }
 
   // 2) Duplicate channel numbers.
@@ -79,7 +81,7 @@ export function rigCheck(
   const dupChannels = [...byChannel.entries()].filter(([, ids]) => ids.length > 1);
   if (dupChannels.length > 0) {
     const ids = dupChannels.flatMap(([, i]) => i);
-    issues.push({ severity: 'warning', message: `${dupChannels.length} doppelte Kanalnummer(n) (${dupChannels.map(([c]) => c).join(', ')})`, ids });
+    issues.push({ severity: 'warning', message: format(t('rig.dupChannel', '{n} duplicate channel number(s) ({list})'), { n: dupChannels.length, list: dupChannels.map(([c]) => c).join(', ') }), ids });
   }
 
   // 2b) Geräte mit mehreren Modi, von denen keiner feststeht.
@@ -95,7 +97,7 @@ export function rigCheck(
   if (ohneModus.length > 0) {
     issues.push({
       severity: 'error',
-      message: `${ohneModus.length} Leuchte(n) ohne gewählten DMX-Modus – ihr Fußabdruck ist unbekannt, sie bekommen keine Adresse`,
+      message: format(t('rig.noMode', '{n} fixture(s) without a chosen DMX mode – their footprint is unknown, they get no address'), { n: ohneModus.length }),
       ids: ohneModus.map((f) => f.id),
     });
   }
@@ -116,7 +118,7 @@ export function rigCheck(
   if (geschaetzt.length > 0) {
     issues.push({
       severity: 'warning',
-      message: `${geschaetzt.length} Leuchte(n) mit geschätzter Kanalzahl – der Patch stimmt nur, wenn die Schätzung stimmt`,
+      message: format(t('rig.estimatedMode', '{n} fixture(s) with an estimated channel count – the patch is only right if the estimate is'), { n: geschaetzt.length }),
       ids: geschaetzt.map((f) => f.id),
       basis: 'assumed',
     });
@@ -131,7 +133,7 @@ export function rigCheck(
   if (ueberUniverse.length > 0) {
     issues.push({
       severity: 'error',
-      message: `${ueberUniverse.length} Leuchte(n) belegen mehr als ${UNIVERSE_SIZE} Kanäle und passen in kein Universe – sie müssen von Hand auf mehrere aufgeteilt werden`,
+      message: format(t('rig.overUniverse', '{n} fixture(s) take more than {max} channels and fit into no universe – they have to be split over several by hand'), { n: ueberUniverse.length, max: UNIVERSE_SIZE }),
       ids: ueberUniverse.map((f) => f.id),
     });
   }
@@ -142,22 +144,22 @@ export function rigCheck(
     (f) => footprint(f) > 0 && !ueberUniverseIds.has(f.id) && (f.universe == null || f.dmxAddress == null),
   );
   if (unpatched.length > 0) {
-    issues.push({ severity: 'warning', message: `${unpatched.length} DMX-Leuchte(n) ohne Patch-Adresse`, ids: unpatched.map((f) => f.id) });
+    issues.push({ severity: 'warning', message: format(t('rig.unpatched', '{n} DMX fixture(s) without a patch address'), { n: unpatched.length }), ids: unpatched.map((f) => f.id) });
   }
 
   // 4) Truss overload.
-  const { perTruss } = trussLoads(fixtures, trusses);
-  for (const t of perTruss) {
-    if (t.overloaded) {
-      issues.push({ severity: 'error', message: `${t.label}: ${t.weightKg.toFixed(1)} kg über Traglast (${t.capacityKg} kg)`, basis: lastBasis });
-    } else if (t.utilization >= 0.8 && t.fixtureCount > 0) {
-      issues.push({ severity: 'warning', message: `${t.label}: ${Math.round(t.utilization * 100)} % der Traglast (${t.weightKg.toFixed(1)}/${t.capacityKg} kg)`, basis: lastBasis });
+  const { perTruss } = trussLoads(fixtures, trusses, t);
+  for (const last of perTruss) {
+    if (last.overloaded) {
+      issues.push({ severity: 'error', message: format(t('rig.trussOver', '{truss}: {kg} kg exceeds the load limit ({max} kg)'), { truss: last.label, kg: last.weightKg.toFixed(1), max: last.capacityKg }), basis: lastBasis });
+    } else if (last.utilization >= 0.8 && last.fixtureCount > 0) {
+      issues.push({ severity: 'warning', message: format(t('rig.trussNear', '{truss}: {percent} % of the load limit ({kg}/{max} kg)'), { truss: last.label, percent: Math.round(last.utilization * 100), kg: last.weightKg.toFixed(1), max: last.capacityKg }), basis: lastBasis });
     }
   }
   if (trusses.length === 0 && fixtures.length > 0) {
-    issues.push({ severity: 'info', message: 'Keine Traverse definiert – Rigging-Last wird nicht geprüft' });
+    issues.push({ severity: 'info', message: t('rig.noTruss', 'No truss defined – the rigging load is not checked') });
   } else if (traglastGeraten) {
-    issues.push({ severity: 'info', message: `Traglast teils unbekannt – Standardwert ${DEFAULT_TRUSS_CAPACITY} kg/Traverse angenommen`, basis: 'assumed' });
+    issues.push({ severity: 'info', message: format(t('rig.capacityAssumed', 'Load limit partly unknown – {kg} kg per truss assumed'), { kg: DEFAULT_TRUSS_CAPACITY }), basis: 'assumed' });
   }
 
   // BEDARF 142 — was in der Summe FEHLT, und zwar als Warnung und nicht als
@@ -166,7 +168,7 @@ export function rigCheck(
   if (ohneGewicht.length > 0) {
     issues.push({
       severity: 'warning',
-      message: `${ohneGewicht.length} Leuchte(n) ohne Gewicht – sie gehen als 0 kg in die Traglast ein`,
+      message: format(t('rig.noWeight', '{n} fixture(s) without a weight – they count as 0 kg towards the load'), { n: ohneGewicht.length }),
       ids: ohneGewicht.map((f) => f.id),
       basis: 'assumed',
     });
@@ -174,7 +176,7 @@ export function rigCheck(
   if (ohneLeistung.length > 0) {
     issues.push({
       severity: 'warning',
-      message: `${ohneLeistung.length} Leuchte(n) ohne Leistungsangabe – sie gehen als 0 W in die Stromlast ein`,
+      message: format(t('rig.noWattage', '{n} fixture(s) without a wattage – they count as 0 W towards the power load'), { n: ohneLeistung.length }),
       ids: ohneLeistung.map((f) => f.id),
       basis: 'assumed',
     });
@@ -183,7 +185,7 @@ export function rigCheck(
   // 5) Electrical-load sanity (single-phase headroom).
   const power = computePower(fixtures);
   if (power.amps1ph > 16) {
-    issues.push({ severity: 'info', message: `Gesamtlast ${power.amps1ph.toFixed(1)} A – auf mind. ${power.circuits16A} Stromkreise (16 A) verteilen`, basis: stromBasis });
+    issues.push({ severity: 'info', message: format(t('rig.totalLoad', 'Total load {amps} A – spread it over at least {n} circuits (16 A)'), { amps: power.amps1ph.toFixed(1), n: power.circuits16A }), basis: stromBasis });
   }
 
   // 6) BEDARF 141 — die Last je Phase, gerechnet statt angenommen.
@@ -198,8 +200,7 @@ export function rigCheck(
   if (spitze && spitze.amps > CIRCUIT_AMPS) {
     issues.push({
       severity: 'warning',
-      message: `${PHASE_LABEL[spitze.phase]} trägt ${spitze.amps.toFixed(1)} A `
-        + `(${spitze.circuits} Kreis(e)) – über ${CIRCUIT_AMPS} A je Phase`,
+      message: format(t('rig.phaseOver', '{phase} carries {amps} A ({n} circuit(s)) – above {max} A per phase'), { phase: PHASE_LABEL[spitze.phase], amps: spitze.amps.toFixed(1), n: spitze.circuits, max: CIRCUIT_AMPS }),
       basis: stromBasis,
     });
   }
@@ -219,9 +220,7 @@ export function rigCheck(
   if (verteilung.understatedAmps >= CIRCUIT_AMPS) {
     issues.push({
       severity: 'info',
-      message: `Ungleich verteilt: die schwerste Phase trägt ${verteilung.understatedAmps.toFixed(1)} A `
-        + `mehr als die ausgeglichene Annahme (${verteilung.assumedAmpsPerPhase.toFixed(1)} A) – `
-        + `Unterschied zwischen schwerster und leichtester Phase ${verteilung.imbalanceAmps.toFixed(1)} A`,
+      message: format(t('rig.phaseUneven', 'Unevenly spread: the heaviest phase carries {more} A more than the balanced assumption ({assumed} A) – difference between heaviest and lightest phase {gap} A'), { more: verteilung.understatedAmps.toFixed(1), assumed: verteilung.assumedAmpsPerPhase.toFixed(1), gap: verteilung.imbalanceAmps.toFixed(1) }),
       basis: stromBasis,
     });
   }
@@ -233,9 +232,7 @@ export function rigCheck(
   if (zuGross.length > 0) {
     issues.push({
       severity: 'error',
-      message: `${zuGross.length} Kreis(e) über ${CIRCUIT_AMPS} A `
-        + `(${zuGross.map((a) => `${a.distro}-${a.outlet}: ${a.amps.toFixed(1)} A`).join(', ')}) – `
-        + 'ein Gerät passt in keinen 16-A-Kreis',
+      message: format(t('rig.circuitOver', '{n} circuit(s) above {max} A ({list}) – a device does not fit into a 16 A circuit'), { n: zuGross.length, max: CIRCUIT_AMPS, list: zuGross.map((a) => `${a.distro}-${a.outlet}: ${a.amps.toFixed(1)} A`).join(', ') }),
       basis: stromBasis,
     });
   }

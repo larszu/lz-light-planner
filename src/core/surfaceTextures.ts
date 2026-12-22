@@ -8,12 +8,11 @@ import type { FloorPresetId, WallPresetId } from '../types';
 
 export interface SurfacePreset<Id extends string> {
   id: Id;
-  label: string;            // German UI label
   defaultColor: string;     // sensible base tint
   roughness: number;        // PBR roughness for the lit material
   tileMeters: number;       // world span of one canvas tile (m)
   // Draw the pattern onto a `size`×`size` canvas around base RGB. null = a flat
-  // colour with no map (the "Einfarbig" option).
+  // colour with no map (the plain option).
   draw: ((ctx: CanvasRenderingContext2D, size: number, base: RGB) => void) | null;
 }
 
@@ -239,23 +238,26 @@ function drawBrick(ctx: CanvasRenderingContext2D, size: number, base: RGB) {
   }
 }
 
+// Namen stehen nicht hier, sondern bei der Auswahl (`t()` in ViewPanel und
+// PropertyPanel): eine zweite, deutsche Liste zeigte die Wandauswahl in der
+// englischen Oberflaeche auf Deutsch.
 // ── preset tables ───────────────────────────────────────────────────────────
 export const FLOOR_PRESETS: SurfacePreset<FloorPresetId>[] = [
-  { id: 'stage', label: 'Bühnenboden', defaultColor: '#27282c', roughness: 0.42, tileMeters: 4, draw: drawStage },
-  { id: 'concrete', label: 'Beton', defaultColor: '#5f6368', roughness: 0.82, tileMeters: 3, draw: (c, s, b) => drawConcrete(c, s, b) },
-  { id: 'parquet', label: 'Parkett', defaultColor: '#8a5a2f', roughness: 0.55, tileMeters: 1.6, draw: drawParquet },
-  { id: 'planks', label: 'Dielen', defaultColor: '#9a6b3c', roughness: 0.5, tileMeters: 2.2, draw: drawPlanks },
-  { id: 'tiles', label: 'Fliesen', defaultColor: '#c9ccce', roughness: 0.25, tileMeters: 0.8, draw: drawTiles },
-  { id: 'carpet', label: 'Teppich', defaultColor: '#5a6470', roughness: 0.98, tileMeters: 1.0, draw: drawCarpet },
-  { id: 'solid', label: 'Einfarbig', defaultColor: '#6b6f76', roughness: 0.92, tileMeters: 1, draw: null },
+  { id: 'stage', defaultColor: '#27282c', roughness: 0.42, tileMeters: 4, draw: drawStage },
+  { id: 'concrete', defaultColor: '#5f6368', roughness: 0.82, tileMeters: 3, draw: (c, s, b) => drawConcrete(c, s, b) },
+  { id: 'parquet', defaultColor: '#8a5a2f', roughness: 0.55, tileMeters: 1.6, draw: drawParquet },
+  { id: 'planks', defaultColor: '#9a6b3c', roughness: 0.5, tileMeters: 2.2, draw: drawPlanks },
+  { id: 'tiles', defaultColor: '#c9ccce', roughness: 0.25, tileMeters: 0.8, draw: drawTiles },
+  { id: 'carpet', defaultColor: '#5a6470', roughness: 0.98, tileMeters: 1.0, draw: drawCarpet },
+  { id: 'solid', defaultColor: '#6b6f76', roughness: 0.92, tileMeters: 1, draw: null },
 ];
 
 export const WALL_PRESETS: SurfacePreset<WallPresetId>[] = [
-  { id: 'plaster', label: 'Putz', defaultColor: '#cfd2d6', roughness: 0.92, tileMeters: 1.6, draw: drawPlaster },
-  { id: 'woodchip', label: 'Rauhfaser', defaultColor: '#e6e6e0', roughness: 0.95, tileMeters: 0.8, draw: drawWoodchip },
-  { id: 'concrete', label: 'Beton', defaultColor: '#9b9ea2', roughness: 0.88, tileMeters: 2.4, draw: (c, s, b) => drawConcrete(c, s, b, 700, 2) },
-  { id: 'brick', label: 'Backstein', defaultColor: '#9c5a44', roughness: 0.9, tileMeters: 1.0, draw: drawBrick },
-  { id: 'solid', label: 'Einfarbig', defaultColor: '#8a8f99', roughness: 0.85, tileMeters: 1, draw: null },
+  { id: 'plaster', defaultColor: '#cfd2d6', roughness: 0.92, tileMeters: 1.6, draw: drawPlaster },
+  { id: 'woodchip', defaultColor: '#e6e6e0', roughness: 0.95, tileMeters: 0.8, draw: drawWoodchip },
+  { id: 'concrete', defaultColor: '#9b9ea2', roughness: 0.88, tileMeters: 2.4, draw: (c, s, b) => drawConcrete(c, s, b, 700, 2) },
+  { id: 'brick', defaultColor: '#9c5a44', roughness: 0.9, tileMeters: 1.0, draw: drawBrick },
+  { id: 'solid', defaultColor: '#8a8f99', roughness: 0.85, tileMeters: 1, draw: null },
 ];
 
 export const DEFAULT_FLOOR = { preset: 'stage' as FloorPresetId, color: '#27282c' };
@@ -287,7 +289,6 @@ export type BackdropId = 'venue' | 'blackbox' | 'studio' | 'daylight' | 'sky';
 
 export interface Backdrop {
   id: BackdropId;
-  label: string;
   top: string;
   horizon: string;
   bottom: string;
@@ -297,13 +298,13 @@ export interface Backdrop {
 }
 
 export const BACKDROPS: readonly Backdrop[] = [
-  { id: 'venue', label: 'Saal', top: '#07080c', horizon: '#1b1d25', bottom: '#0d0e12', fill: 0.7, fogNear: 30, fogFar: 110 },
-  { id: 'blackbox', label: 'Blackbox', top: '#000000', horizon: '#050506', bottom: '#000000', fill: 0.25, fogNear: 18, fogFar: 70 },
-  { id: 'studio', label: 'Studio', top: '#4a4d54', horizon: '#6d7078', bottom: '#3a3c42', fill: 1.2, fogNear: 25, fogFar: 90 },
-  { id: 'daylight', label: 'Tageslicht', top: '#3f6ea8', horizon: '#b9cde0', bottom: '#8a9098', fill: 1.6, fogNear: 60, fogFar: 180 },
+  { id: 'venue', top: '#07080c', horizon: '#1b1d25', bottom: '#0d0e12', fill: 0.7, fogNear: 30, fogFar: 110 },
+  { id: 'blackbox', top: '#000000', horizon: '#050506', bottom: '#000000', fill: 0.25, fogNear: 18, fogFar: 70 },
+  { id: 'studio', top: '#4a4d54', horizon: '#6d7078', bottom: '#3a3c42', fill: 1.2, fogNear: 25, fogFar: 90 },
+  { id: 'daylight', top: '#3f6ea8', horizon: '#b9cde0', bottom: '#8a9098', fill: 1.6, fogNear: 60, fogFar: 180 },
   // Echter Himmel aus @avplan/scene3d nach Ort, Datum, Uhrzeit und Wetter;
   // die Farben hier sind nur das Vorschaufeld und der Rueckfall ohne Fotomodus.
-  { id: 'sky', label: 'Himmel', top: '#4f86c6', horizon: '#f0c896', bottom: '#5d5a56', fill: 1.6, fogNear: 60, fogFar: 180 },
+  { id: 'sky', top: '#4f86c6', horizon: '#f0c896', bottom: '#5d5a56', fill: 1.6, fogNear: 60, fogFar: 180 },
 ];
 
 export const DEFAULT_BACKDROP: BackdropId = 'venue';
@@ -313,5 +314,5 @@ export const backdrop = (id: BackdropId | undefined): Backdrop =>
 
 /** Der Hintergrund der technischen 3D-Ansicht: ruhig, dunkel, mit Raster lesbar. */
 export const TECH_BACKDROP: Backdrop = {
-  id: 'venue', label: '3D', top: '#10121c', horizon: '#252a3d', bottom: '#151827', fill: 1, fogNear: 45, fogFar: 130,
+  id: 'venue', top: '#10121c', horizon: '#252a3d', bottom: '#151827', fill: 1, fogNear: 45, fogFar: 130,
 };

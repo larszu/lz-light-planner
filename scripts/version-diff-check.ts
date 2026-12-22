@@ -30,8 +30,15 @@
 import assert from 'node:assert/strict';
 import { fixtureLibrary } from '../src/core/fixtureLibrary';
 import type { ProjectData, PlacedFixture } from '../src/types';
-import { diffProjects, unnamedDifferences, ALLE_KATEGORIEN, KATEGORIE_NAMEN } from '../src/core/diff';
+import {
+  diffProjects as diffProjectsVon, unnamedDifferences, ALLE_KATEGORIEN, kategorieNamen
+} from '../src/core/diff';
 import type { CategoryDiff, ProjectDiff } from '../src/core/diff';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const diffProjects = aufDeutsch(diffProjectsVon, 2);
+const KATEGORIE_NAMEN = new Proxy({} as Record<string, readonly [string, string]>, { get: (_, k) => kategorieNamen(k as never, tDe) });
 
 const fix = fixtureLibrary[0];
 const mk = (id: string, o: Partial<PlacedFixture> = {}): PlacedFixture => ({

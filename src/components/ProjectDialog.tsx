@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { ProjectMeta, ProjectData } from '../types';
 import { useTranslation } from '../i18n';
+import { sourceText, type Translate } from '../core/text';
 
 interface Props {
   mode: 'save' | 'load';
@@ -34,7 +35,7 @@ export function loadProjectList(): StoredProject[] {
   }
 }
 
-export function saveProjectToStorage(id: string, meta: ProjectMeta, data: ProjectData) {
+export function saveProjectToStorage(id: string, meta: ProjectMeta, data: ProjectData, t: Translate = sourceText) {
   const list = loadProjectList();
   const idx = list.findIndex((p) => p.id === id);
   const entry: StoredProject = { id, meta, data };
@@ -43,7 +44,7 @@ export function saveProjectToStorage(id: string, meta: ProjectMeta, data: Projec
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
   } catch {
-    throw new Error('Lokaler Speicher voll – evtl. ist das Grundriss-Bild zu groß. Tipp: Grundriss vor dem Speichern entfernen oder verkleinern.');
+    throw new Error(t('dlg.proj.storageFull', 'Local storage is full – the floor plan image may be too large. Tip: remove the floor plan or make it smaller before saving.'));
   }
 }
 
