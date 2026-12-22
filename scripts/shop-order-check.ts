@@ -43,11 +43,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  BASIS_LABEL, KIND_LABEL, SHOP_HEADERS, shopOrder, shopOrderGaps, shopOrderTable,
+  matchBasisLabel, shopKindLabel, shopHeaders, shopOrder, shopOrderGaps as shopOrderGapsVon,
+  shopOrderTable as shopOrderTableVon
 } from '../src/core/shopOrder.ts';
 import { de } from '../src/i18n/de.ts';
 import type { PlacedFixture } from '../src/types.ts';
 import type { InventoryItem, InventoryOwnership } from '../src/inventory/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const BASIS_LABEL = { name: matchBasisLabel('name', tDe), none: matchBasisLabel('none', tDe) };
+const KIND_LABEL = { fixture: shopKindLabel('fixture', tDe), gel: shopKindLabel('gel', tDe) };
+const SHOP_HEADERS = shopHeaders(tDe);
+const shopOrderGaps = aufDeutsch(shopOrderGapsVon, 1);
+const shopOrderTable = aufDeutsch(shopOrderTableVon, 1);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -268,13 +277,13 @@ const n = (k: number, modell = 'Source Four 26', gel?: string[]) =>
   // Plaenen er vorkommt.
   assert.match(dialog, /useInventoryStore\(\(st\) => st\.items\)/, 'der Bestand kommt nicht aus dem Lager');
   assert.match(dialog, /shopOrder\(fixtures, lagerBestand\)/, 'die Bestellung wird nicht gerechnet');
-  assert.match(dialog, /shopOrderGaps\(fixtures\)/, 'die Luecken stehen nirgends');
+  assert.match(dialog, /shopOrderGaps\(fixtures, t\)/, 'die Luecken stehen nirgends');
   assert.match(dialog, /shopGapName\(t, g\.kind\)/, 'die Luecken haben im Dialog keinen Namen');
   assert.match(dialog, /bestellung\.unmatched > 0/, 'die ungedeckten Zeilen bleiben unerwaehnt');
   // Die Ausgabe geht ueber `exportTable` und traegt damit den Stand-Stempel
   // (ADR-004): wer die Liste verschickt, soll sehen, aus welchem Stand sie
   // stammt.
-  assert.match(dialog, /exportTable\(\s*'bestellung\.csv'/, 'die Liste geht am Stempel-Weg vorbei');
+  assert.match(dialog, /exportTable\(\s*`\$\{t\('sch\.file\.shop', 'shop-order'\)\}\.csv`/, 'die Liste geht am Stempel-Weg vorbei');
   // Literale i18n-Schluessel — ein Template waere fuer `i18n:check` unsichtbar.
   assert.doesNotMatch(dialog, /t\(`(dlg\.)?sch\.exp\.shop/, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   assert.match(dialog, /'(dlg\.)?sch\.exp\.shop'/);

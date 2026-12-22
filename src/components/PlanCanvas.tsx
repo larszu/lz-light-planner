@@ -359,7 +359,7 @@ const PlanCanvas: React.FC<Props> = ({
         ctx.fillStyle = F.label;
         ctx.font = `${10 / v.scale}px sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(`${se.label ? se.label + ' · ' : ''}Bühne h=${se.height}m`, cxp, cyp);
+        ctx.fillText(`${se.label ? se.label + ' · ' : ''}${t('diff.c.stageElement', 'Stage')} h=${se.height}m`, cxp, cyp);
         ctx.textAlign = 'start';
         continue;
       }
@@ -471,7 +471,7 @@ const PlanCanvas: React.FC<Props> = ({
       ctx.fillStyle = isSel ? F.sel : '#8895a8';
       ctx.font = `${11 / v.scale}px sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText(`⌂ Decke h=${c.height}m · ρ${Math.round(c.reflectance * 100)}%`, lx, ly);
+      ctx.fillText(`⌂ ${t('diff.c.ceiling', 'Ceiling')} h=${c.height}m · ρ${Math.round(c.reflectance * 100)}%`, lx, ly);
       ctx.textAlign = 'start';
     }
 
@@ -743,7 +743,7 @@ const PlanCanvas: React.FC<Props> = ({
         ctx.fillStyle = isSel ? F.sel : '#7a8290';
         ctx.font = `${10 / v.scale}px sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(`${f.fixture.name} (aus)`, f.x, f.y - rad - 6 / v.scale);
+        ctx.fillText(`${f.fixture.name} (${t('canvas.off', 'off')})`, f.x, f.y - rad - 6 / v.scale);
         ctx.textAlign = 'start';
         continue;
       }

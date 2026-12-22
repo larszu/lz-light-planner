@@ -1,4 +1,5 @@
 import { runningOrder, type OrderItem, type OrderRow } from './runningOrder';
+import { sourceText, type Translate } from './text';
 
 // ───────────────────────────────────────────────────────────────────────────
 // DEN ABLAUF AUS DEM IST NEU TAKTEN (Bedarf 53, P2 — und Bedarf 56).
@@ -107,12 +108,15 @@ export interface Retimed<T extends OrderItem> {
   contradictions: TimingContradiction[];
 }
 
-const WIDERSPRUCH: Record<TimingContradiction['reason'], string> = {
-  'parent-has-own-duration':
-    'Dieser Eintrag hat Kinder UND eine eigene Dauer. Gerechnet wird aus den Kindern; die eigene Angabe bleibt ungelesen stehen.',
-  'ended-without-start':
-    'Dieser Eintrag hat ein Ist-Ende ohne Ist-Beginn. Ein Ende allein sagt nicht, wie lange er lief.',
-  'ended-before-start': 'Dieser Eintrag endet vor seinem Beginn.',
+const widerspruch = (reason: TimingContradiction['reason'], t: Translate): string => {
+  switch (reason) {
+    case 'parent-has-own-duration':
+      return t('order.time.parentDuration', 'This entry has children AND a duration of its own. The children are what counts; its own figure is left unread.');
+    case 'ended-without-start':
+      return t('order.time.endOnly', 'This entry has an actual end without an actual start. An end alone does not say how long it ran.');
+    case 'ended-before-start':
+      return t('order.time.endFirst', 'This entry ends before it starts.');
+  }
 };
 
 const min = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -131,6 +135,7 @@ export function retime<T extends OrderItem>(
   timing: Readonly<Record<string, OrderTiming>>,
   actuals: Readonly<Record<string, OrderActual>>,
   now: number,
+  t: Translate = sourceText,
 ): Retimed<T> {
   const { rows } = runningOrder(items);
   const contradictions: TimingContradiction[] = [];
@@ -161,7 +166,7 @@ export function retime<T extends OrderItem>(
       continue;
     }
     if (typeof eigene === 'number') {
-      contradictions.push({ id, reason: 'parent-has-own-duration', message: WIDERSPRUCH['parent-has-own-duration'] });
+      contradictions.push({ id, reason: 'parent-has-own-duration', message: widerspruch('parent-has-own-duration', t) });
     }
     const kinder = kinderVon.get(id) ?? [];
     let summe = 0;
@@ -193,10 +198,10 @@ export function retime<T extends OrderItem>(
       const hatBeginn = typeof ist.startedAt === 'number';
       const hatEnde = typeof ist.endedAt === 'number';
       if (hatEnde && !hatBeginn) {
-        contradictions.push({ id, reason: 'ended-without-start', message: WIDERSPRUCH['ended-without-start'] });
+        contradictions.push({ id, reason: 'ended-without-start', message: widerspruch('ended-without-start', t) });
       }
       if (hatBeginn && hatEnde && (ist.endedAt as number) < (ist.startedAt as number)) {
-        contradictions.push({ id, reason: 'ended-before-start', message: WIDERSPRUCH['ended-before-start'] });
+        contradictions.push({ id, reason: 'ended-before-start', message: widerspruch('ended-before-start', t) });
       }
 
       plannedStart.set(id, plan);

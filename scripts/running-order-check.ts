@@ -48,8 +48,16 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  CYCLE_REASON, MISSING_REASON, NO_PLACE, canParent, moveItem, runningOrder,
+  cycleReason, missingReason, NO_PLACE, canParent as canParentVon, moveItem,
+  runningOrder as runningOrderVon
 } from '../src/core/runningOrder.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const CYCLE_REASON = cycleReason(tDe);
+const MISSING_REASON = missingReason(tDe);
+const canParent = aufDeutsch(canParentVon, 3);
+const runningOrder = aufDeutsch(runningOrderVon, 1);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -238,7 +246,7 @@ const folge = (items: Eintrag[]): string[] =>
     'das Umhaengen fragt die Kreis-Pruefung nicht');
 
   const panel = ohneKommentare('../src/components/ScenePanel.tsx');
-  assert.match(panel, /runningOrder\(scenes\)/, 'das Panel rechnet die Reihenfolge nicht');
+  assert.match(panel, /runningOrder\(scenes, t\)/, 'das Panel rechnet die Reihenfolge nicht');
   assert.match(panel, /ablauf\.rows\.map/, 'das Panel rendert wieder die rohe Liste');
   assert.match(panel, /ablauf\.gaps\.map/, 'das Panel verschweigt die Luecken');
   assert.match(panel, /onMoveScene\(s\.id, 'up'\)/);

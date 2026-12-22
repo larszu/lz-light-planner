@@ -11,6 +11,7 @@
 // ───────────────────────────────────────────────────────────────────────────
 
 import type { ExtractResult } from '../utils/aiExtract';
+import type { Translate } from '../core/text';
 
 export interface HostInfo {
   /** Human-readable host name, e.g. "Browser (standalone)" or "Cable-Planner". */
@@ -44,7 +45,7 @@ export interface HostAdapter {
   openProjectFile(): Promise<{ name: string; text: string } | null>;
 
   /** Optional: extract fixture specs from a datasheet (host may use its own AI). */
-  extractDatasheet?(datasheet: string, opts: { apiKey: string; model: string }): Promise<ExtractResult>;
+  extractDatasheet?(datasheet: string, opts: { apiKey: string; model: string; t?: Translate }): Promise<ExtractResult>;
 
   /** Optional: where the device-library token lives (host keychain). */
   deviceLibraryToken?: DeviceLibraryTokenVault;
