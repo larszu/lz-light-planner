@@ -258,11 +258,13 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
     const nameBytes = enc.encode(e.name);
     const crc = crc32(e.data);
     const size = e.data.length;
+    // Umlaute im Namen: ohne dieses Bit lesen Entpacker ihn in einem alten Zeichensatz.
+    const flags = nameBytes.length === e.name.length ? 0 : 0x0800;
 
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true);
     lh.setUint16(4, 20, true);            // version needed
-    lh.setUint16(6, 0, true);             // flags
+    lh.setUint16(6, flags, true);
     lh.setUint16(8, 0, true);             // method = store
     lh.setUint16(10, dosTime, true);
     lh.setUint16(12, dosDate, true);
@@ -278,7 +280,7 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
     ch.setUint32(0, 0x02014b50, true);
     ch.setUint16(4, 20, true);            // version made by
     ch.setUint16(6, 20, true);            // version needed
-    ch.setUint16(8, 0, true);
+    ch.setUint16(8, flags, true);
     ch.setUint16(10, 0, true);            // method
     ch.setUint16(12, dosTime, true);
     ch.setUint16(14, dosDate, true);

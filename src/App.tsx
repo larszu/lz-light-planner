@@ -23,6 +23,9 @@ import { saveVersion, versionsFor } from './utils/versionStore';
 import { planContentFingerprint, stampForStand } from './core/documentStamp';
 import FloorPlanPanel from './components/FloorPlanPanel';
 import ScaleDialog from './components/ScaleDialog';
+import ImageExportDialog, { type ImageExportChoice } from './components/ImageExportDialog';
+import { withTitleLine } from './utils/imageTitle';
+import { uniqueNames, type ViewSize } from './core/imageSize';
 import PlotExportDialog, { type PlotExportWahl } from './components/PlotExportDialog';
 import ScheduleDialog from './components/ScheduleDialog';
 import DmxInputDialog from './components/DmxInputDialog';
@@ -43,7 +46,8 @@ import { composePlot } from './utils/plotExport';
 import AboutDialog from './components/AboutDialog';
 import { Icon } from './components/Icon';
 import InventoryDialog from './inventory/InventoryDialog';
-import { drawHeatMapLegend } from './utils/heatmapLegend';
+import { withLegend } from './utils/heatmapLegend';
+import { zipStore } from './core/mvrExport';
 import { useHost } from './integration/hostContext';
 import { toVenueExchange, parseVenueExchange, fromVenueExchange, mergeOwnVenueFields } from './core/venueExchange';
 import { makeAvPlan, parseAvPlan, foreignDomainsField, avPlanImportWarning, pickUnknownDomains, type AvPlan } from './core/avplan';
@@ -149,7 +153,7 @@ function serializeFloorPlan(fp: PlanImStand): Omit<FloorPlan, 'image'> {
 }
 
 const App: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   // Name, solange das Projekt keinen hat — in Dateinamen und auf dem Blatt.
   const planName = t('plot.title', 'Light plan');
   const [fixtures, setFixtures] = useState<PlacedFixture[]>([]);
@@ -1389,7 +1393,18 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleCopy, handlePaste, handleDuplicate, handleNudge, selectedIds, snapStep, viewMode]);
 
+  // Bilder aus 3D und Render fragen erst nach der Groesse (#173).
+  const [imageExport, setImageExport] = useState<{ format: 'png' | 'jpg'; view: ViewSize } | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | undefined>();
+  const closeImageExport = useCallback(() => setImageExport(null), []);
+
   const handleExport = useCallback(async (format: 'png' | 'jpg' | 'pdf' = 'png') => {
+    if (viewMode === '3d' && format !== 'pdf') {
+      const view = scene3DRef.current?.imageLimits();
+      if (view) { setImageError(undefined); setImageExport({ format, view }); }
+      return;
+    }
     const projName = projectMeta?.name || planName;
     const viewLabel = viewMode === '3d' ? '3D' : '2D';
     const num = exportCounterRef.current++;
@@ -1402,23 +1417,7 @@ const App: React.FC = () => {
 
     // When the heat-map is on, composite a matching legend into the export so
     // the colours are readable on the saved image.
-    let canvas = srcCanvas;
-    if (showHeatMap) {
-      const composite = document.createElement('canvas');
-      composite.width = srcCanvas.width;
-      composite.height = srcCanvas.height;
-      const cctx = composite.getContext('2d');
-      if (cctx) {
-        cctx.drawImage(srcCanvas, 0, 0);
-        drawHeatMapLegend(cctx, {
-          canvasWidth: composite.width,
-          canvasHeight: composite.height,
-          heatMapScale,
-          heatMapTarget,
-        }, t);
-        canvas = composite;
-      }
-    }
+    const canvas = showHeatMap ? withLegend(srcCanvas, heatMapScale, heatMapTarget, t) : srcCanvas;
 
     // Build the file as a Blob, then let the user pick where it goes (with a
     // download fallback when the File System Access API isn't available).
@@ -1454,17 +1453,13 @@ const App: React.FC = () => {
     setPlotDialogOffen(true);
   }, [viewMode, t]);
 
-  const handlePlotExportieren = useCallback(async (wahl: PlotExportWahl) => {
-    setPlotWahl(wahl);
-    setPlotDialogOffen(false);
-    const srcCanvas = planCanvas();
-    if (!srcCanvas) return;
+  const planStamp = useCallback(() => {
     // Stand-Angabe fuer das Blatt (ADR-004). Fuer den PLAN-Ausdruck zaehlen
     // auch Positionen — sie sind darauf zu sehen; eine verschobene Leuchte
     // macht ein anderes Blatt. Der Vergleichswert kommt aus dem juengsten
     // Versions-Schnappschuss, mit derselben Rechnung ueber dessen Inhalt.
     const stand = versionsFor(projectId)[0];
-    const stamp = stampForStand({
+    return stampForStand({
       project: projectTitle(projectMeta, planName),
       current: planContentFingerprint({ fixtures, trusses, walls, persons, stageElements }),
       committed: stand
@@ -1481,6 +1476,58 @@ const App: React.FC = () => {
         : undefined,
       now: new Date(),
     });
+  }, [fixtures, trusses, walls, persons, stageElements, projectId, projectMeta, planName]);
+
+  const handleImageExport = useCallback(async (choice: ImageExportChoice) => {
+    if (!imageExport) return;
+    const type = imageExport.format === 'jpg' ? 'image/jpeg' : 'image/png';
+    const stamp = planStamp();
+    const project = projectMeta?.name || planName;
+    const version = stamp.revision
+      ? (stamp.drifted ? format(t('img.changed', '{version} with changes'), { version: stamp.revision }) : stamp.revision)
+      : t('img.noVersion', 'no saved version');
+    const views = choice.views.map((id) => {
+      const i = cameras.findIndex((c) => c.id === id);
+      return i < 0
+        ? { cam: undefined, name: photoMode ? 'Render' : '3D' }
+        : { cam: cameras[i], name: cameras[i].label || `${t('prop.camera', 'Camera')} ${i + 1}` };
+    });
+    const names = uniqueNames(views.map((v) => v.name));
+    setImageBusy(true);
+    setImageError(undefined);
+    // Erst „wird gerendert" zeichnen lassen; danach blockiert der Render den Faden.
+    await new Promise((res) => setTimeout(res, 30));
+    try {
+      const files: { name: string; blob: Blob }[] = [];
+      for (const [i, v] of views.entries()) {
+        let canvas = scene3DRef.current?.renderImage(choice.width, choice.height, v.cam) ?? null;
+        if (canvas && showHeatMap) canvas = withLegend(canvas, heatMapScale, heatMapTarget, t);
+        if (canvas && choice.title) {
+          canvas = withTitleLine(canvas, [project, v.name, new Date(stamp.printedAt).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }), version].join('  ·  '));
+        }
+        const blob = canvas && await new Promise<Blob | null>((res) => canvas.toBlob(res, type, 0.92));
+        if (!blob) { setImageError(t('img.failed', 'The graphics card could not render this size. Choose a smaller one.')); return; }
+        files.push({ name: `${names[i]}.${imageExport.format}`, blob });
+      }
+      const base = `${project} ${String(exportCounterRef.current++).padStart(3, '0')}`;
+      if (files.length === 1) {
+        await host.exportFile(files[0].blob, `${base} ${files[0].name}`, { [type]: [`.${imageExport.format}`] });
+      } else {
+        const zip = zipStore(await Promise.all(files.map(async (f) => ({ name: f.name, data: new Uint8Array(await f.blob.arrayBuffer()) }))));
+        await host.exportFile(new Blob([zip as BlobPart], { type: 'application/zip' }), `${base}.zip`, { 'application/zip': ['.zip'] });
+      }
+      setImageExport(null);
+    } finally {
+      setImageBusy(false);
+    }
+  }, [imageExport, planStamp, projectMeta, cameras, photoMode, showHeatMap, heatMapScale, heatMapTarget, host, t, language, planName]);
+
+  const handlePlotExportieren = useCallback(async (wahl: PlotExportWahl) => {
+    setPlotWahl(wahl);
+    setPlotDialogOffen(false);
+    const srcCanvas = planCanvas();
+    if (!srcCanvas) return;
+    const stamp = planStamp();
     // Ohne Titelblock geht die Zeichenflaeche unveraendert aufs Blatt. Das
     // ist kein Sparmodus, sondern der Fall „der Plan kommt in ein fremdes
     // Layout" — ein zweiter Titelblock daneben waere dort falsch.
@@ -1496,7 +1543,7 @@ const App: React.FC = () => {
       papier: wahl.papier, ausrichtung: wahl.ausrichtung, randMm: wahl.randMm,
     });
     await host.exportFile(jpegToPdfBlob(bytes, out.width, out.height, layout), `${base}.pdf`, { 'application/pdf': ['.pdf'] });
-  }, [fixtures, trusses, walls, persons, stageElements, projectId, projectMeta, host, t, planName]);
+  }, [planStamp, fixtures, projectMeta, host, t, planName]);
 
   // Current project document as a single object (used by version snapshots).
   const buildCurrentDoc = useCallback((): ProjectData => {
@@ -2105,6 +2152,16 @@ const App: React.FC = () => {
           trusses={trusses}
           onGenerate={handleAutoThreePointConfigured}
           onCancel={() => setShowThreePointDialog(false)}
+        />
+      )}
+      {imageExport && (
+        <ImageExportDialog
+          view={imageExport.view}
+          cameras={cameras}
+          busy={imageBusy}
+          error={imageError}
+          onApply={(c) => { void handleImageExport(c); }}
+          onCancel={closeImageExport}
         />
       )}
       {plotDialogOffen && (

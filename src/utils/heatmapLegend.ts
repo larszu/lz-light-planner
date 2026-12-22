@@ -127,3 +127,15 @@ export function drawHeatMapLegend(ctx: CanvasRenderingContext2D, opts: HeatMapLe
 
   ctx.restore();
 }
+
+/** Kopie des Bilds mit der Legende, damit die Farben auch in der Datei lesbar sind. */
+export function withLegend(src: HTMLCanvasElement, heatMapScale: number, heatMapTarget: number, t: Translate = sourceText): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return src;
+  ctx.drawImage(src, 0, 0);
+  drawHeatMapLegend(ctx, { canvasWidth: out.width, canvasHeight: out.height, heatMapScale, heatMapTarget }, t);
+  return out;
+}

@@ -75,7 +75,33 @@ function loadPersonModel(): Promise<PersonModel> {
 export interface Scene3DHandle {
   screenshot: () => string | null;
   getCanvas: () => HTMLCanvasElement | null;
-  lookThroughCamera: (cam: { x: number; y: number; height: number; aimX: number; aimY: number; fov: number }) => void;
+  lookThroughCamera: (cam: ViewPoint) => void;
+  /** Groesse des Bilds im Fenster in Pixeln und die groesste Kante, die die Grafikkarte rendert. */
+  imageLimits: () => { width: number; height: number; max: number } | null;
+  /**
+   * Rendert ein Bild in der gewuenschten Groesse, auf Wunsch durch eine andere
+   * Kamera. Die Ansicht im Fenster bleibt danach, wie sie war. `null`, wenn die
+   * Grafikkarte die Groesse nicht hergibt.
+   */
+  renderImage: (width: number, height: number, through?: ViewPoint) => HTMLCanvasElement | null;
+}
+
+export interface ViewPoint { x: number; y: number; height: number; aimX: number; aimY: number; fov: number }
+
+/** Eine gesetzte Kamera schaut knapp ueber den Boden an ihrem Zielpunkt. */
+const AIM_HEIGHT = 0.9;
+
+/** Hintergrund, Sterne und Mond folgen der Kamera, sonst liefe man aus ihnen heraus. */
+function skyTo(
+  dome: THREE.Object3D,
+  sky: { h: { himmel: THREE.Object3D; sterne: THREE.Object3D; mondScheibe: THREE.Object3D }; mond: THREE.Vector3 } | null,
+  at: THREE.Vector3,
+): void {
+  dome.position.copy(at);
+  if (!sky) return;
+  sky.h.himmel.position.copy(at);
+  sky.h.sterne.position.copy(at);
+  sky.h.mondScheibe.position.copy(sky.mond).multiplyScalar(SKY_SIZE * 0.4).add(at);
 }
 
 // ── Floor / wall finishes (Render view) ──────────────────────────────────────
@@ -391,13 +417,7 @@ const Scene3D = forwardRef<Scene3DHandle, Props>(({ fixtures, persons, stageElem
       SZENEN_ZEIT.value = (performance.now() - sceneStart) / 1000;
       applyWASD();
       controls.update();
-      dome.position.copy(camera.position);
-      const hm = himmelRef.current;
-      if (hm) {
-        hm.h.himmel.position.copy(camera.position);
-        hm.h.sterne.position.copy(camera.position);
-        hm.h.mondScheibe.position.copy(hm.mond).multiplyScalar(SKY_SIZE * 0.4).add(camera.position);
-      }
+      skyTo(dome, himmelRef.current, camera.position);
       if (photoModeRef.current) {
         renderer.toneMappingExposure = exposureRef.current;
         composer.render();
@@ -1526,9 +1546,76 @@ const Scene3D = forwardRef<Scene3DHandle, Props>(({ fixtures, persons, stageElem
       s.camera.fov = cam.fov;
       s.camera.updateProjectionMatrix();
       s.camera.position.set(cam.x, cam.height, cam.y);
-      s.controls.target.set(cam.aimX, 0.9, cam.aimY); // look slightly above the floor
+      s.controls.target.set(cam.aimX, AIM_HEIGHT, cam.aimY);
       s.controls.update();
       framedRef.current = true; // keep this view; don't auto-frame over it
+    },
+    imageLimits: () => {
+      const s = sceneRef.current;
+      if (!s) return null;
+      const gl = s.renderer.getContext();
+      const [vw, vh] = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
+      return {
+        width: s.renderer.domElement.width,
+        height: s.renderer.domElement.height,
+        max: Math.min(s.renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number, vw, vh),
+      };
+    },
+    renderImage: (width, height, through) => {
+      const s = sceneRef.current;
+      if (!s) return null;
+      const { renderer, composer, camera } = s;
+      const old = {
+        size: renderer.getSize(new THREE.Vector2()),
+        ratio: renderer.getPixelRatio(),
+        aspect: camera.aspect,
+        fov: camera.fov,
+        position: camera.position.clone(),
+        quaternion: camera.quaternion.clone(),
+      };
+      const resize = (w: number, h: number, ratio: number) => {
+        // `false`: nur der Puffer, nicht die Groesse des Elements im Fenster.
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(w, h, false);
+        composer.setPixelRatio(ratio);
+        composer.setSize(w, h);
+      };
+      const draw = () => {
+        skyTo(s.dome, himmelRef.current, camera.position);
+        if (photoModeRef.current) { renderer.toneMappingExposure = exposureRef.current; composer.render(); }
+        else renderer.render(s.scene, camera);
+      };
+      let out: HTMLCanvasElement | null = null;
+      try {
+        resize(width, height, 1);
+        if (through) {
+          camera.fov = through.fov;
+          camera.position.set(through.x, through.height, through.y);
+          camera.lookAt(through.aimX, AIM_HEIGHT, through.aimY);
+        }
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        draw();
+        const gl = renderer.getContext();
+        // Der Browser darf einen zu grossen Puffer still verkleinern; das waere
+        // ein verzerrtes Bild in der falschen Groesse.
+        if (!gl.isContextLost() && gl.drawingBufferWidth === width && gl.drawingBufferHeight === height) {
+          const copy = document.createElement('canvas');
+          copy.width = width;
+          copy.height = height;
+          const ctx = copy.getContext('2d');
+          if (ctx) { ctx.drawImage(renderer.domElement, 0, 0); out = copy; }
+        }
+      } finally {
+        camera.aspect = old.aspect;
+        camera.fov = old.fov;
+        camera.position.copy(old.position);
+        camera.quaternion.copy(old.quaternion);
+        camera.updateProjectionMatrix();
+        resize(old.size.x, old.size.y, old.ratio);
+        draw();
+      }
+      return out;
     },
   }));
 

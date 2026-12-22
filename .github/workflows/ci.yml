@@ -334,6 +334,9 @@ jobs:
       # Rand kostet keine Datei.
       - name: Der Lichtplan auf einem echten Blatt
         run: npm run plot:check
+      # #173: Bildgroesse, Grenze der Grafikkarte, Dateinamen und ZIP.
+      - name: Bildexport — Groesse und Namen
+        run: npm run image:check
 
       # Bedarf 132: die Szenen waren eine flache Liste. Wer den dritten Song
       # nach vorn zieht, musste seine Teil-Stimmungen einzeln hinterherziehen

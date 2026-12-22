@@ -930,6 +930,9 @@ body {
   color: var(--accent);
   margin-top: 8px;
 }
+.img-views { margin: 0 0 12px; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--r-m); max-height: 180px; overflow-y: auto; }
+.img-views legend { padding: 0 4px; font-size: 12px; color: var(--text2); }
+.img-views label { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; cursor: pointer; }
 
 /* ── Area Light Dialog ─────────────────────────────────── */
 .area-light-modal { width: 480px; max-width: 95vw; }

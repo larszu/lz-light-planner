@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Scene3D from '../components/Scene3D';
-import type { Scene3DHandle } from '../components/Scene3D';
+import type { Scene3DHandle, ViewPoint } from '../components/Scene3D';
 import { fixtureLibrary } from '../core/fixtureLibrary';
 import type {
   PlacedFixture, Person, StageElement, Truss, Wall, Ceiling, Layers, CameraView, FloorMaterial, FloorPresetId, WallPresetId, SunSettings,
@@ -86,6 +86,7 @@ function Harness() {
       look: () => ref.current?.lookThroughCamera({ x: 6, y: 0.2, height: 1.55, aimX: 6, aimY: 6.3, fov: 52 }),
       lookAt: (c: { x: number; y: number; height: number; aimX: number; aimY: number; fov: number }) => ref.current?.lookThroughCamera(c),
       shot: () => ref.current?.screenshot() ?? null,
+      image: (w: number, h: number, c?: ViewPoint) => ref.current?.renderImage(w, h, c) ?? null,
     };
     (window as Window & typeof globalThis & { __lp?: typeof api }).__lp = api;
     (window as Window & typeof globalThis & { __lpReady?: boolean }).__lpReady = true;
