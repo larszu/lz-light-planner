@@ -9,7 +9,7 @@
 //
 // WIE. Ein Bereich ist eine Aufgabe („listen", „eigenschaften", „stile") und
 // kennt alle Orte, an denen ihr Quelltext steht. Zieht etwas um, aendert sich
-// hier EINE Zeile und kein Pruefskript.
+// hier EINE Zeile und kein Pruefskript. An einen geplanten Ort: gar keine.
 //
 //   * Die Reihenfolge entscheidet: eine Datei gehoert zum ERSTEN Bereich, der
 //     passt. Sammelbereiche („rechenkern") stehen deshalb unten.
@@ -29,6 +29,7 @@
 // Weiterleitung stehen (so, wie `src/types.ts` es laut Bauplan tut).
 // ───────────────────────────────────────────────────────────────────────────
 import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -119,11 +120,16 @@ export const BEREICHE = {
 
 const ausdruck = (stueck) => stueck.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*');
 
+const ausdruecke = new Map();
 /** Trifft `pfad` das Muster? Ein Ordner endet auf `/`, eine Datei bringt ihren gleichnamigen Ordner mit. */
-export const trifft = (muster, pfad) =>
-  new RegExp(muster.endsWith('/')
-    ? `^${ausdruck(muster)}`
-    : `^(?:${ausdruck(muster)}|${ausdruck(muster.replace(/\.[^./]+$/, '/'))}.*)$`).test(pfad);
+export const trifft = (muster, pfad) => {
+  if (!ausdruecke.has(muster)) {
+    ausdruecke.set(muster, new RegExp(muster.endsWith('/')
+      ? `^${ausdruck(muster)}`
+      : `^(?:${ausdruck(muster)}|${ausdruck(muster.replace(/\.[^./]+$/, '/'))}.*)$`));
+  }
+  return ausdruecke.get(muster).test(pfad);
+};
 
 let liste;
 /** Alle Quelldateien unter `src/`, als `src/…` mit `/`. */
@@ -135,9 +141,16 @@ export const quellpfade = () => {
   return liste;
 };
 
-/** Der Bereich, zu dem eine Datei gehoert, oder `undefined`. */
-export const bereichVon = (pfad) =>
-  Object.keys(BEREICHE).find((b) => [...(BEREICHE[b].pfade ?? []), ...(BEREICHE[b].geplant ?? [])].some((m) => trifft(m, pfad)));
+/**
+ * Der Bereich, zu dem eine Datei gehoert, oder `undefined`.
+ *
+ * Ein Stilblatt gehoert zu `stile`, wo immer es liegt. Neben einem Reiter in
+ * `src/schedule/` zaehlte es sonst zu den Listen, und keine Stilpruefung laese es.
+ */
+export const bereichVon = (pfad) => {
+  if (pfad.endsWith('.css') && !trifft('src/avplan/', pfad)) return 'stile';
+  return Object.keys(BEREICHE).find((b) => [...(BEREICHE[b].pfade ?? []), ...(BEREICHE[b].geplant ?? [])].some((m) => trifft(m, pfad)));
+};
 
 const gelesen = new Map();
 const lies = (pfad) => {
@@ -199,21 +212,49 @@ export function ausschnitt(marke, ...bereiche) {
   throw new Error(`„${marke}" steht nicht im Bereich ${bereiche.join(', ')} — die Pruefung misst sonst nichts.`);
 }
 
-// ── Importe ────────────────────────────────────────────────────────────────
+// ── Syntaxbaum und Importe ─────────────────────────────────────────────────
 
-const IMPORT = /^\s*(?:import|export)\s+(type\s)?(?:[^;'"]*?\bfrom\s*)?'(\.[^']+)'|\bimport\(\s*'(\.[^']+)'|\bnew URL\(\s*'(\.[^']+)'\s*,\s*import\.meta\.url/gm;
+const lade = createRequire(import.meta.url);
+
+/** Der Syntaxbaum einer Datei. TypeScript wird erst geladen, wenn ihn ein Skript braucht. */
+export const syntaxbaum = ({ pfad, text }) => {
+  const ts = lade('typescript');
+  return ts.createSourceFile(pfad, text, ts.ScriptTarget.Latest, true);
+};
+
+/**
+ * Die relativen Importe einer Datei: `{ ziel, ab, bis, nurTyp }`, `ab` und
+ * `bis` umfassen die Anfuehrungszeichen.
+ *
+ * Aus dem Syntaxbaum und nicht mit einem Ausdruck: der uebersah doppelte
+ * Anfuehrungszeichen und jeden Import, in dessen Klammer ein Kommentar mit
+ * Apostroph steht. Die Datei galt dann als nicht geladen, und niemand pruefte sie.
+ */
+export function importe(quelle) {
+  const ts = lade('typescript');
+  const raus = [];
+  const merke = (n, nurTyp) => {
+    if (n && ts.isStringLiteralLike(n) && n.text.startsWith('.')) raus.push({ ziel: n.text, ab: n.getStart(), bis: n.end, nurTyp });
+  };
+  const besuche = (n) => {
+    if (ts.isImportDeclaration(n)) merke(n.moduleSpecifier, n.importClause?.isTypeOnly ?? false);
+    else if (ts.isExportDeclaration(n)) merke(n.moduleSpecifier, n.isTypeOnly);
+    else if (ts.isImportTypeNode(n)) merke(n.argument.literal, true);
+    else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) merke(n.arguments[0], false);
+    else if (ts.isNewExpression(n) && n.expression.getText() === 'URL' && n.arguments?.[1]?.getText() === 'import.meta.url') {
+      merke(n.arguments[0], false);
+    }
+    n.forEachChild(besuche);
+  };
+  besuche(syntaxbaum(quelle));
+  return raus;
+}
 
 /** Die Dateien unter `src/`, die eine Datei zur Laufzeit importiert (`import type` zaehlt nicht). */
-function importZiele({ pfad, text }) {
-  const ziele = [];
-  for (const m of ohneKommentare(text).matchAll(IMPORT)) {
-    if (m[1]) continue;
-    const roh = posix.join(posix.dirname(pfad), (m[2] ?? m[3] ?? m[4]).replace(/\?.*$/, ''));
-    const ziel = [roh, `${roh}.ts`, `${roh}.tsx`, `${roh}/index.ts`, `${roh}/index.tsx`].find((p) => quellpfade().includes(p));
-    if (ziel) ziele.push(ziel);
-  }
-  return ziele;
-}
+const importZiele = (quelle) => importe(quelle).filter((i) => !i.nurTyp).flatMap(({ ziel }) => {
+  const roh = posix.join(posix.dirname(quelle.pfad), ziel.replace(/\?.*$/, '')).replace(/\/$/, '');
+  return [roh, `${roh}.ts`, `${roh}.tsx`, `${roh}/index.ts`, `${roh}/index.tsx`].find((p) => quellpfade().includes(p)) ?? [];
+});
 
 /**
  * Die Bereiche und alles, was sie zur Laufzeit importieren.

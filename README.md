@@ -207,13 +207,13 @@ declaration sits in `package.json` under `avplan.sourceLanguage`.
 **Checks that read source code.** A script under `scripts/` never names a file
 in `src/`. It asks `scripts/lib/sources.mjs` for an area, for example
 `quelltext('listen')`, and that file knows where the area lives. When you move
-or split a file, adjust the area there and leave the old file in place as a
-re-export, because the scripts import modules by that path. A new component
-needs a line there too. `npm run sources:check` fails on a fixed path, on a
-file without an area and on an area without files. It then moves every file in
-a temporary copy, plants violations in the new files and expects each script to
-report them. That takes a few minutes; `npm run sources:check -- stamp-check`
-limits this last part to one script.
+or split a file to a place the area does not list yet, add it there. Leave the
+old file in place as a re-export, because the scripts import modules by that
+path. A new component needs a line there too. `npm run sources:check` fails on
+a fixed path, on a file without an area and on an area without files. It then
+moves and splits every file in a temporary copy, twice in a row, plants
+violations and expects each script to report them. That takes a few minutes;
+`npm run sources:check -- stamp-check` limits this last part to one script.
 
 **App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and
 signet) and `public/favicon.svg` (pictogram only, for sizes below 48 px) are the

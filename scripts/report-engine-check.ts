@@ -45,6 +45,7 @@
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import ts from 'typescript';
 import {
   ALL_FIELDS, FIELDS, NOT_SET, cell, fieldContext as fieldContextVon, type FieldId
 } from '../src/core/reportFields.ts';
@@ -56,7 +57,7 @@ import {
   colorTable as colorTableVon, tableToCsv as tableToCsvVon
 } from '../src/core/documentTables.ts';
 import type { FixtureCategory, PlacedFixture, Truss } from '../src/types.ts';
-import { ohneKommentare, quellcode, quellen } from './lib/sources.mjs';
+import { quellcode, quellen } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -286,6 +287,104 @@ const traverse = (id: string, y: number, label: string): Truss =>
 }
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────
+
+type Quelle = { pfad: string; text: string };
+
+/**
+ * Wo greift das Papiere-Blatt selbst auf ein Geraet zu, statt zu zeigen, was
+ * `renderReport` liefert?
+ *
+ * Erkannt wird das Blatt an seinen Texten (`sch.rep.…`) und nicht an einem
+ * Variablennamen: nach dem Teilen ist es irgendeine Komponente in irgendeiner
+ * Datei. Dazu gehoert alles, was es benutzt — Unterkomponenten, Hilfsfunktionen,
+ * vorher gerechnete Werte — und was ihm dort mitgegeben wird, wo es eingesetzt ist.
+ * Ein Hook oder ein `{...alles}` versorgt mehrere Reiter zugleich. Was davon
+ * dieses Blatt zeigt, ist nicht zu erkennen, und dort hinein wird nicht gelesen.
+ */
+const eigeneZugriffe = (dateien: Quelle[]): { blaetter: number; funde: string[] } => {
+  const inhalt = new Map(dateien.map((d) => [`/${d.pfad}`, d.text]));
+  const programm = ts.createProgram([...inhalt.keys()], {
+    noLib: true, noResolve: true, types: [], jsx: ts.JsxEmit.Preserve, target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true,
+  }, {
+    getSourceFile: (name, ziel) => (inhalt.has(name) ? ts.createSourceFile(name, inhalt.get(name)!, ziel, true) : undefined),
+    fileExists: (name) => inhalt.has(name), readFile: (name) => inhalt.get(name),
+    getDefaultLibFileName: () => '', getCurrentDirectory: () => '/', getCanonicalFileName: (n) => n,
+    useCaseSensitiveFileNames: () => true, getNewLine: () => '\n', writeFile: () => {},
+  });
+  const pruefer = programm.getTypeChecker();
+  const istJsx = (n: ts.Node): boolean => ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n);
+  const jeder = (n: ts.Node, tu: (n: ts.Node) => void): void => { tu(n); n.forEachChild((k) => jeder(k, tu)); };
+
+  const teile = new Set<ts.Node>();
+  const eingesetzt = new Map<ts.Symbol, ts.JsxAttributeLike[]>();
+  const wasIst = (n: ts.Identifier): ts.Symbol | undefined => {
+    const s = ts.isShorthandPropertyAssignment(n.parent) ? pruefer.getShorthandAssignmentValueSymbol(n.parent) : pruefer.getSymbolAtLocation(n);
+    return s && s.flags & ts.SymbolFlags.Alias ? pruefer.getAliasedSymbol(s) : s;
+  };
+  let blaetter = 0;
+  for (const pfad of inhalt.keys()) {
+    jeder(programm.getSourceFile(pfad)!, (n) => {
+      if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && ts.isIdentifier(n.tagName)) {
+        const s = wasIst(n.tagName);
+        if (s) eingesetzt.set(s, [...(eingesetzt.get(s) ?? []), ...n.attributes.properties.filter(ts.isJsxAttribute)]);
+      }
+      if (!ts.isStringLiteralLike(n) || !/^(dlg\.)?sch\.rep\./.test(n.text)) return;
+      let oben: ts.Node | undefined;
+      for (let v: ts.Node | undefined = n.parent; v; v = v.parent) if (istJsx(v)) oben = v;
+      if (!oben || teile.has(oben)) return;
+      blaetter += 1;
+      teile.add(oben);
+    });
+  }
+
+  const funde = new Set<string>();
+  // Ein Set, das beim Durchlaufen waechst, wird bis zum Ende durchlaufen.
+  for (const teil of teile) {
+    for (let v: ts.Node | undefined = teil; v; v = v.parent) {
+      const s = (ts.isVariableDeclaration(v) || ts.isFunctionDeclaration(v)) && v.name && ts.isIdentifier(v.name) && wasIst(v.name);
+      for (const a of (s && eingesetzt.get(s)) || []) teile.add(a);
+    }
+    jeder(teil, (n) => {
+      if ((ts.isPropertyAccessExpression(n) && n.name.text === 'fixture')
+        || (ts.isBindingElement(n) && (n.propertyName ?? n.name).getText() === 'fixture')) {
+        const baum = n.getSourceFile();
+        funde.add(`${baum.fileName.slice(1)}:${baum.getLineAndCharacterOfPosition(n.getStart()).line + 1}  ${n.parent.getText().slice(0, 60)}`);
+      }
+      if (!ts.isIdentifier(n) || (ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) || /^use[A-Z]/.test(n.text)) return;
+      for (const d of wasIst(n)?.declarations ?? []) {
+        let ort: ts.Node = d;
+        while (ts.isBindingElement(ort) || ts.isObjectBindingPattern(ort) || ts.isArrayBindingPattern(ort)) ort = ort.parent;
+        if (ts.isVariableDeclaration(ort) || ts.isFunctionDeclaration(ort) || ts.isExportAssignment(ort)) teile.add(ort);
+      }
+    });
+  }
+  return { blaetter, funde: [...funde] };
+};
+
+// Gegenproben: so kann das Blatt nach dem Teilen aussehen.
+{
+  const blatt = (zelle: string, davor = ''): string =>
+    `${davor}export const Papiere = ({ t, gruppen, fixtures }: any) => (<div>{t('sch.rep.pick', 'Sheet')}{${zelle}}</div>);`;
+  const zaehle = (...texte: string[]): number =>
+    eigeneZugriffe(texte.map((text, i) => ({ pfad: `d${i}.tsx`, text }))).funde.length;
+  const falsch = 'fixtures.map((f: any) => <td>{f.fixture.name}</td>)';
+  assert.equal(zaehle(blatt('gruppen.map((g: any) => <td>{g.key}</td>)')), 0, 'ein sauberes Blatt wird gemeldet');
+  assert.equal(zaehle(blatt(falsch)), 1, 'der Zugriff im eigenen Reiter bleibt unbemerkt');
+  assert.equal(zaehle(blatt('fixtures.map(({ fixture }: any) => <td>{fixture.name}</td>)')), 1, 'der entpackte Zugriff bleibt unbemerkt');
+  assert.equal(zaehle(blatt('<Zeilen fixtures={fixtures} />', "import { Zeilen } from './d1';\n"),
+    `export const Zeilen = ({ fixtures }: any) => (<>{${falsch}}</>);`), 1, 'der Zugriff in der Unterkomponente bleibt unbemerkt');
+  assert.equal(zaehle(blatt('gruppen.map((g: any) => <td>{g}</td>)'),
+    "import { Papiere } from './d0';\nexport default ({ fixtures }: any) => { const gruppen = fixtures.map((f: any) => f.fixture.name);\n"
+    + 'return <Papiere gruppen={gruppen} />; };'), 1, 'selbst gebaute Zeilen, die das Blatt nur zeigt, bleiben unbemerkt');
+  assert.equal(zaehle(`${blatt('gruppen.length')}\nexport const Magie = ({ fixtures }: any) => (<ul>{${falsch}}</ul>);`), 0,
+    'ein anderer Reiter in derselben Datei wird gemeldet');
+  assert.equal(zaehle(blatt('gruppen.length'),
+    "import { Papiere } from './d0';\nconst useListen = ({ fixtures }: any) => ({ namen: fixtures.map((f: any) => f.fixture.name) });\n"
+    + 'export default (p: any) => { const alles = useListen(p); return <Papiere {...alles} gruppen={alles.gruppen} />; };'), 0,
+  'ein Hook fuer alle Reiter wird dem Blatt angelastet');
+}
+
 {
   const dialog = quellcode('listen');
   assert.match(dialog, /renderReport\(findReport\(reportId\) \?\? REPORTS\[0\], fixtures, feldKontext\)/,
@@ -300,15 +399,9 @@ const traverse = (id: string, y: number, label: string): Truss =>
   // `renderReport` liefert. Wer hier `bericht143.rows.map` durch eigene
   // Feldzugriffe ersetzt, hat das dreizehnte handgepflegte Dokument angelegt.
   assert.match(dialog, /g\.rows\.map\(\(row, i\) =>/, 'die Zeilen kommen nicht aus dem Bericht');
-  //
-  // Je Datei gelesen: am zusammengesetzten Text reichten die 4000 Zeichen in
-  // die naechste Datei. Und der Name muss vorkommen, sonst misst das Verbot
-  // nach einer Umbenennung nichts mehr.
-  assert.match(dialog, /papersPanel/, 'das Papiere-Blatt heisst nicht mehr `papersPanel` — das Verbot darunter misst nichts');
-  for (const { pfad, text } of quellen('listen')) {
-    assert.doesNotMatch(ohneKommentare(text), /papersPanel[\s\S]{0,4000}f\.fixture\.name/,
-      `${pfad}: das Papiere-Blatt greift an der Engstelle vorbei auf die Leuchte zu`);
-  }
+  const { blaetter, funde } = eigeneZugriffe(quellen('listen'));
+  assert.ok(blaetter > 0, 'das Papiere-Blatt wurde nicht gefunden (kein Text `sch.rep.…` im JSX) — das Verbot misst nichts');
+  assert.deepEqual(funde, [], 'das Papiere-Blatt greift an der Engstelle vorbei auf die Leuchte zu');
   // Literale i18n-Schluessel — ein Template waere fuer `i18n:check` unsichtbar.
   assert.doesNotMatch(dialog, /t\(`(dlg\.)?sch\.rep\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   assert.match(dialog, /'(dlg\.)?sch\.rep\.pick'/);

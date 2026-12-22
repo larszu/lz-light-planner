@@ -74,10 +74,12 @@
 // Grund, Lineal und Raster ueber `canvasFarben()` aus den `--canvas-*`-Token
 // kommen, und dass jedes dieser Token in BEIDEN Hell-Saetzen steht.
 // Lichtfarben, Kegel und Leuchten-Symbole misst er ausdruecklich NICHT —
-// die sind Inhalt und drehen sich nicht mit.
+// die sind Inhalt und drehen sich nicht mit. Gelesen werden die Dateien der
+// Planobjekte trotzdem: dorthin zieht das Zeichnen je Objektart um. Ausgenommen
+// ist dort genau eine Stelle, der Umriss des Leuchten-Symbols.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { quellen, quelltext, stilrumpf } from './lib/sources.mjs';
+import { bereichVon, quellen, quelltext, stilrumpf } from './lib/sources.mjs';
 
 const stile = quellen('stile');
 
@@ -235,8 +237,9 @@ assert.ok(inErlaubt >= 6, `nur ${inErlaubt} erlaubte Stellen erkannt — die Aus
 
 // 4. Der Plan-Grund kommt aus den Token (siehe Kopf, DRITTENS).
 {
-  // Nur die Zeichenflaeche: Leuchten-Symbole sind Inhalt (siehe Kopf).
-  const plan = quellen('zeichenflaeche');
+  const UMRISS = "isSel ? '#fff' : '#1a1a2e'";
+  const plan = quellen('zeichenflaeche', 'planobjekte').map(({ pfad, text }) =>
+    ({ pfad, text: bereichVon(pfad) === 'planobjekte' ? text.replaceAll(UMRISS, '') : text }));
   for (const alt of ['#1a1a2e', '#15152a', '#1e1e30', '#2a2a3c', '#3a3a50']) {
     for (const { pfad, text } of plan) assert.ok(!text.includes(alt), `${pfad} malt wieder mit dem alten Navy-Grund ${alt}`);
   }

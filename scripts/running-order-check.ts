@@ -46,11 +46,12 @@
 //     noch die Kreis-Prüfung nach.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import {
   cycleReason, missingReason, NO_PLACE, canParent as canParentVon, moveItem,
   runningOrder as runningOrderVon
 } from '../src/core/runningOrder.ts';
-import { ohneKommentare, quellcode, quellen } from './lib/sources.mjs';
+import { quellcode, quellen, syntaxbaum } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -226,6 +227,84 @@ const folge = (items: Eintrag[]): string[] =>
 }
 
 // ── 8. Der Weg ist verdrahtet ──────────────────────────────────────────────
+
+/**
+ * Wo wird die ROHE Szenenliste gezeichnet statt der abgeleiteten Reihenfolge?
+ *
+ * Am Syntaxbaum und nicht „ab dem ersten `return (`": eine herausgeloeste
+ * Komponente darf `=> (…)` oder `return <ul>` schreiben. Roh ist, was als
+ * `Scene[]` hereinkommt, unter jedem Namen, auch sortiert oder gefiltert.
+ * Rechnen darf man damit; `runningOrder(scenes, t)` ist keine rohe Liste mehr.
+ */
+const rohGezeichnet = (dateien: { pfad: string; text: string }[]): { namen: Set<string>; funde: string[] } => {
+  const baeume: ts.SourceFile[] = dateien.map(syntaxbaum);
+  const jeder = (n: ts.Node, tu: (n: ts.Node) => void): void => { tu(n); n.forEachChild((k) => jeder(k, tu)); };
+  const istJsx = (n: ts.Node): boolean => ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n) || ts.isJsxFragment(n);
+  const namen = new Set<string>();
+  const istRoh = (n: ts.Expression): boolean => {
+    if (ts.isIdentifier(n)) return namen.has(n.text);
+    if (ts.isPropertyAccessExpression(n)) return namen.has(n.name.text);
+    if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n)) return istRoh(n.expression);
+    if (ts.isArrayLiteralExpression(n)) return n.elements.some((e) => ts.isSpreadElement(e) && istRoh(e.expression));
+    return ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && istRoh(n.expression.expression)
+      && /^(?:map|flatMap|filter|slice|concat|sort|toSorted|reverse|toReversed)$/.test(n.expression.name.text);
+  };
+  for (let vorher = -1; vorher < namen.size;) {
+    vorher = namen.size;
+    for (const baum of baeume) {
+      jeder(baum, (n) => {
+        if (ts.isBindingElement(n) && ts.isIdentifier(n.name) && n.propertyName && namen.has(n.propertyName.getText())) namen.add(n.name.text);
+        // `<Liste eintraege={scenes} />`: in der Komponente heisst die Liste dann so.
+        if (ts.isJsxAttribute(n) && n.initializer && ts.isJsxExpression(n.initializer) && n.initializer.expression
+          && istRoh(n.initializer.expression)) namen.add(n.name.getText());
+        if (!(ts.isPropertySignature(n) || ts.isParameter(n) || ts.isVariableDeclaration(n)) || !ts.isIdentifier(n.name)) return;
+        const alsListe = /^(?:readonly )?Scene\[\]$|^(?:Readonly)?Array<Scene>$/.test(n.type?.getText() ?? '');
+        if (alsListe || (ts.isVariableDeclaration(n) && n.initializer && istRoh(n.initializer))) namen.add(n.name.text);
+      });
+    }
+  }
+  const funde: string[] = [];
+  for (const baum of baeume) {
+    jeder(baum, (n) => {
+      let malt = false;
+      const maltIn = (wo: readonly ts.Node[]): boolean => {
+        let ja = false;
+        for (const w of wo) jeder(w, (k) => { ja ||= istJsx(k); });
+        return ja;
+      };
+      if (ts.isJsxExpression(n) && !ts.isJsxAttribute(n.parent) && n.expression) malt = istRoh(n.expression);
+      else if (ts.isForOfStatement(n)) malt = istRoh(n.expression) && maltIn([n.statement]);
+      else if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && istRoh(n.expression.expression)) {
+        malt = maltIn(n.arguments);
+        if (/^(?:map|flatMap)$/.test(n.expression.name.text)) for (let v = n.parent; v; v = v.parent) malt ||= istJsx(v);
+      }
+      if (malt) funde.push(`${baum.fileName}:${baum.getLineAndCharacterOfPosition(n.getStart()).line + 1}  ${n.getText().slice(0, 60)}`);
+    });
+  }
+  return { namen, funde: [...new Set(funde)] };
+};
+
+// Gegenproben: so kann ein Verstoss nach dem Teilen aussehen, und so nicht.
+{
+  const meldet = (code: string): boolean =>
+    rohGezeichnet([{ pfad: 'p.tsx', text: `interface P { scenes: Scene[] }\n${code}` }]).funde.length > 0;
+  for (const falsch of [
+    'const L = ({ scenes }: P) => (<ul>{scenes.map((s) => <li>{s.name}</li>)}</ul>);',
+    'const L = ({ scenes }: P) => { return <ul>{scenes.map((s) => <li>{s.name}</li>)}</ul>; };',
+    'const L = ({ scenes }: P) => { return (<ul>{scenes.map((s) => <li>{s.name}</li>)}</ul>); };',
+    'const L = (p: P) => <ul>{p.scenes.map(zeile)}</ul>;',
+    'const L = ({ liste }: { liste: Scene[] }) => <ul>{[...liste].sort(nachName).map(zeile)}</ul>;',
+    'const L = ({ scenes: liste }: P) => { const zeilen = liste.map(zeile); return <ul>{zeilen}</ul>; };',
+    'const L = ({ scenes }: P) => { const raus = []; for (const s of scenes) raus.push(<li>{s.name}</li>); return raus; };',
+    'const L = ({ eintraege }: any) => <ul>{eintraege.map(zeile)}</ul>; const M = ({ scenes }: P) => <L eintraege={scenes} />;',
+  ]) assert.ok(meldet(falsch), `die rohe Liste bleibt unbemerkt: ${falsch}`);
+  for (const recht of [
+    'const L = ({ scenes }: P) => (<ul>{runningOrder(scenes, t).rows.map((r) => <li>{r.number}</li>)}</ul>);',
+    'const L = ({ scenes }: P) => { const b = auswertung(Object.fromEntries(scenes.map((s) => [s.id, s]))); return <p>{scenes.length} {b.summe}</p>; };',
+    'const L = ({ scenes }: P) => <Liste scenes={scenes} />;',
+  ]) assert.ok(!meldet(recht), `zu Unrecht gemeldet: ${recht}`);
+}
+
 {
   const app = quellcode('app');
   assert.match(app, /moveItem\(prev, id, direction\)/,
@@ -254,16 +333,10 @@ const folge = (items: Eintrag[]): string[] =>
   //
   // Ein Waechter, der an einer richtigen Aenderung rot wird, wird geaendert
   // statt gelesen — aber nicht abgeschwaecht: er misst jetzt die FRAGE (was
-  // wird gezeichnet) statt eine Zeichenkette in ihrer Naehe. Gemessen wird
-  // ab dem `return (` der Komponente, je Datei; alles davor ist Rechnung, alles
-  // danach ist Anzeige.
-  const gezeichnet = quellen('ablaufliste')
-    .map((q) => ohneKommentare(q.text))
-    .map((q) => (q.includes('return (') ? q.slice(q.indexOf('return (')) : ''))
-    .join('\n');
-  assert.ok(gezeichnet.length > 500, 'der gezeichnete Teil wurde nicht gefunden');
-  assert.doesNotMatch(gezeichnet, /scenes\.map\(\(s\)/,
-    'im gezeichneten Teil laeuft noch eine Schleife ueber die rohe Szenenliste');
+  // wird gezeichnet) statt eine Zeichenkette in ihrer Naehe.
+  const { namen, funde } = rohGezeichnet(quellen('ablaufliste'));
+  assert.ok(namen.size > 0, 'keine Liste vom Typ `Scene[]` gefunden — die Pruefung misst nichts');
+  assert.deepEqual(funde, [], 'im gezeichneten Teil laeuft noch eine Schleife ueber die rohe Szenenliste');
 
   assert.match(quellcode('datenmodell'), /parentId\?: string;/,
     'die Szene traegt keinen Elter');

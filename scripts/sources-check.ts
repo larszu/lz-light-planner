@@ -13,11 +13,12 @@
 //   3. Importe zeigen auf Einstiegsdateien, die es gibt, und jeder Lauf mit
 //      Importen aus `src/` kommt mit endungslosen Weiterleitungen zurecht.
 //   4. Null Dateien ist ein Fehler, kein leerer Text.
-//   5. Die Gegenprobe je Skript. In einer Kopie des Repos zieht JEDE Datei um:
-//      ihr Inhalt steht danach in einer neuen Datei desselben Bereichs, am
-//      alten Ort bleibt eine Weiterleitung. Alle Skripte muessen dort gruen
-//      sein. Dann bekommt die neue Datei je einen Verstoss, und das Skript
-//      muss ihn melden.
+//   5. Die Gegenprobe je Skript. In einer Kopie des Repos zieht JEDE Datei um
+//      und wird geteilt: ihr Inhalt steht danach in neuen Dateien desselben
+//      Bereichs, am alten Ort bleibt eine Weiterleitung. Das geschieht zweimal
+//      nacheinander. Die zweite Runde trifft auf einen Stand, der schon geteilt
+//      ist, so wie dieses Repo nach dem Umbau. Alle Skripte muessen dort gruen
+//      sein. Dann kommt je ein Verstoss hinein, und das Skript muss ihn melden.
 //
 // WAS NICHT GEPRUEFT WIRD: ob eine herausgeloeste Stelle im RICHTIGEN Bereich
 // landet. Wer ein Stueck Zeichenflaeche nach `src/core/` legt, nimmt es aus der
@@ -27,12 +28,14 @@
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { BEREICHE, SRC, ausschnitt, bereichVon, ohneKommentare, quellen, quellpfade, stilrumpf } from './lib/sources.mjs';
+import {
+  BEREICHE, SRC, ausschnitt, bereichVon, importe, ohneKommentare, quellen, quellpfade, stilrumpf, syntaxbaum,
+} from './lib/sources.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const nur = process.argv[2];
@@ -106,6 +109,7 @@ for (const [pfad, bereich] of [
   ['src/view3d/scene.ts', 'szene3d'], ['src/objects/truss/view3d.ts', 'szene3d'], ['src/objects/registry.ts', 'objektregister'],
   ['src/objects/truss/sonst.ts', undefined],
   ['src/i18n/de/listen.ts', 'woerterbuch'], ['src/styles/listen.css', 'stile'],
+  ['src/schedule/listen.css', 'stile'], ['src/App/kopf.css', 'stile'], ['src/avplan/shell/shell.css', 'suitekopien'],
   ['src/components/TopBar/Rechts.tsx', 'kopfzeile'], ['src/core/actuals/anker.ts', 'istzeiten'],
   ['src/core/neu.ts', 'rechenkern'], ['src/components/Neu.tsx', undefined], ['src/neu/x.ts', undefined],
 ]) assert.equal(bereichVon(pfad), bereich, `${pfad} gehoert zum falschen Bereich`);
@@ -149,100 +153,125 @@ assert.equal(ohneKommentare("a('image/*'); b(); /* weg */ c(); // bleibt\n  // w
   'die Kommentare fressen Code');
 console.log('✓ Leerer Bereich, fehlende Datei, unbekannter Name und fehlende Marke brechen ab');
 
+// Ein uebersehener Import ist auch ein stilles Nichts: `samtImporten` haelt die Datei dann fuer nicht geladen.
+assert.deepEqual(importe({ pfad: 'probe.ts', text: `
+  import A from './a';
+  import "./b";
+  import { // don't lazy-load
+    c, type C } from "./c";
+  export * from './d';
+  const E = lazy(() => import('./e'));
+  const f = new URL('./f?url', import.meta.url);
+  import type { G } from './g';
+  let h: import('./h').H;
+  import react from 'react';
+  // import weg from './weg';
+  const text = "import x from './x'";
+` }).map((i: { ziel: string; nurTyp: boolean }) => i.ziel + (i.nurTyp ? ' (Typ)' : '')),
+['./a', './b', './c', './d', './e', './f?url', './g (Typ)', './h (Typ)'], 'der Import-Leser uebersieht oder erfindet etwas');
+console.log('✓ Importe werden in jeder Schreibweise gefunden');
+
 // ── 5. Die Gegenprobe je Skript ────────────────────────────────────────────
 
-/** Skript, Datei, was dort steht (null: anhaengen), was daraus wird, was das Skript melden muss. */
-type Probe = [skript: string, datei: string, alt: string | null, neu: string, meldung: string];
-const LISTEN = 'src/components/ScheduleDialog.tsx';
-const PLAN = 'src/components/PlanCanvas.tsx';
-const KOPF = 'src/components/TopBar.tsx';
-const CSS = 'src/App.css';
+/**
+ * Skript, Bereich, was dort steht, was daraus wird, was das Skript melden muss.
+ *
+ * Genannt ist der Bereich und keine Datei: ersetzt wird, wo die Stelle gerade
+ * steht. `null` heisst: der Verstoss kommt in eine neue Datei des Bereichs.
+ * `{datei}` in der Meldung ist die Datei, in der er steht.
+ */
+type Probe = [skript: string, bereich: string, alt: string | null, neu: string, meldung: string];
 const PROBEN: Probe[] = [
-  ['actuals-check.ts', 'src/components/ScenePanel.tsx', 'naechsterGriff(', 'griff(', 'die Ablaufliste muss'],
-  ['actuals-check.ts', 'src/core/actuals.ts', null, 'export const jetzt = () => Date.now();', 'Date.now() im Modul'],
-  ['ascii-drift-check.ts', 'src/components/AboutDialog.tsx', null, "export const probe = 'Geraete';", 'AboutDialog/teil.tsx'],
-  ['avplan-check.ts', 'src/App.tsx', 'venueForeign: preservedVenueRef.current', 'venueForeign: undefined', 'schreibt venueForeign nicht'],
-  ['avplan-kopien-check.ts', 'src/avplan/scene3d/sonne.ts', null, '// geaendert', 'sonne.ts'],
-  ['brand-tokens-check.ts', CSS, null, '.probe { color: #D6402E; }', 'Tally-Rot steht 2-mal'],
-  ['brand-tokens-check.ts', CSS, null, '.probe { border-radius: 3px; }', 'Rundung/Schatten ohne Token'],
-  ['brand-tokens-check.ts', 'src/components/Signet.tsx', "'var(--signal)'", "'red'", 'Der Punkt des Signets'],
-  ['brand-tokens-check.ts', KOPF, '<Signet />', '', 'zeigt das Signet nicht'],
-  ['brand-tokens-check.ts', 'src/components/ErrorBoundary.tsx', null, 'export const probe = { borderRadius: 3 };', 'ist kein Token'],
-  ['brand-tokens-check.ts', 'src/components/ThemaSchalter.tsx', 'setzeThema(', 'nichts(', 'Der Umschalter schaltet nicht'],
-  ['brand-tokens-check.ts', 'src/components/CommandPalette.tsx', 'e.metaKey', 'false', 'Palette hoert nicht auf Strg/Cmd'],
-  ['canvas-steuerung-check.mjs', PLAN, 'deselectOnClick: true', 'deselectOnClick: false', 'kein `deselectOnClick`'],
-  ['console-export-check.ts', LISTEN, 'consoleFileName(projectName, consoleTarget)', "'pult.csv'", 'der Dateiname kommt nicht aus dem Modul'],
-  ['console-patch-check.ts', LISTEN, 'return: returnPanel', 'return: null', 'Der Reiter zeigt kein Panel'],
-  ['console-patch-check.ts', 'src/core/consolePatch.ts', null, 'export const applyPatch = 1;', 'applyPatch'],
-  ['device-library-check.ts', 'src/store/deviceLibraryStore.ts', null, 'console.log(1);', 'keine Log-Zeile'],
-  ['device-library-check.ts', 'src/components/DeviceLibraryError.tsx', '/guidelines`', '`', 'guidelines-outdated ohne Link'],
-  ['device-library-check.ts', 'src/App.tsx', 'setLocalFixtures(customFixtures)', 'nichts()', 'App meldet die eigenen Profile nicht'],
-  ['device-library-check.ts', 'src/types.ts', null, 'export interface Probe { token: string }', 'kein Token-Feld'],
-  ['device-library-check.ts', 'src/integration/hostAdapter.ts', 'deviceLibraryToken?:', 'probe?:', 'deviceLibraryToken'],
-  ['dmx-live-check.ts', 'src/components/DmxLayoutEditor.tsx', "t('dmx.gdtfDamaged'", "t('dmx.probe'", 'keine verstaendliche Meldung'],
-  ['equipment-export-check.ts', LISTEN, null, 'export const probe = (f: any) => f.dmxChannels > 0;', 'schedule/teil.tsx'],
-  ['fixture-groups-check.ts', LISTEN, 'g.missing.length > 0', 'false', 'zeigt geloeschte Mitglieder nicht'],
-  ['fixture-groups-check.ts', 'src/App.tsx', 'fixtureGroups={fixtureGroups}', '', 'die Gruppen erreichen den Dialog nicht'],
-  ['i18n-reachable-check.ts', LISTEN, null, "export const probe = (t: any) => t('probe.fehlt', 'Missing');", 'probe.fehlt'],
-  ['i18n-reachable-check.ts', 'src/i18n/de.ts', null, "export const vergessen = {\n  'probe.lose': 'Lose',\n};", 'probe.lose'],
-  ['inventory-import-preview-check.ts', 'src/inventory/InventoryDialog.tsx', null, 'window.confirm(1);', 'per window.confirm'],
-  ['inventory-import-preview-check.ts', 'src/i18n/de.ts', "'inventory.previewRemoves'", "'inventory.probe'", 'inventory.previewRemoves'],
-  ['kerntexte-check.ts', 'src/core/preflight.ts', null, "export const probe = 'Keine Traverse';", 'preflight/teil.ts'],
-  ['kopfzeile-check.ts', CSS, null, '.panel-head { border-bottom: 1px solid; }', 'Die Kopflinie ist zurueck'],
-  ['kopfzeile-check.ts', KOPF, null, 'export const probe = <Icon name="menu" />;', 'Der Hamburger ist zurueck'],
-  ['kopfzeile-check.ts', 'src/components/menuModel.ts', "'menu.about'", "'menu.probe'", 'Das Hilfe-Menue'],
-  ['kopfzeile-check.ts', 'src/components/TopMenu.tsx', null, "export const probe = (t: any) => t('menu.new', 'New');", 'tippt Eintraege selbst'],
-  ['kopfzeile-check.ts', 'src/components/SettingsDialog.tsx', 'setzeThema(', 'nichts(', 'Der Thema-Schalter ruft'],
-  ['kopfzeile-check.ts', 'src/components/SeitenPanel.tsx', 'panel-rail', 'probe', 'keine eingeklappte Leiste'],
-  ['kopfzeile-check.ts', 'src/App.tsx', "'32px'", "'20px'", 'nicht 32 px breit'],
-  ['label-sheet-check.ts', LISTEN, 'className="label-print-area"', '', 'der Druckbereich ist im Dialog nicht'],
-  ['label-sheet-check.ts', CSS, 'visibility: hidden', 'opacity: 1', 'im Druck steht der Dialog mit auf dem Bogen'],
-  ['mvr-identity-check.ts', LISTEN, 'gdtfSpecNames(', 'nichts(', 'die Kollisionen werden nicht ermittelt'],
-  ['mvr-identity-check.ts', 'src/core/mvrExport.ts', null, 'export const probe = () => Math.random();', 'der Zufalls-UUID-Erzeuger ist zurueck'],
-  ['order-access-check.ts', 'src/core/orderAccess.ts', 'canEditColumn(', 'darf(', ''],
-  ['pdf-table-check.ts', LISTEN, null, 'exportTable(1);exportTable(1);exportTable(1);exportTable(1);', 'eine Liste hat keinen PDF-Weg'],
-  ['pdf-table-check.ts', LISTEN, 'exportTable(', 'schreibe(', 'misst nichts'],
-  ['plot-page-check.ts', 'src/utils/pdfExport.ts', 'z(l.seiteBreite)', '595', 'schreibt die MediaBox nicht'],
-  ['plot-page-check.ts', 'src/App.tsx', '<PlotExportDialog', '<Probe', 'der Dialog haengt nicht im App-Baum'],
-  ['plot-page-check.ts', 'src/components/menuModel.ts', 'onExportPlot', 'probe', 'kein Menuepunkt'],
-  ['power-distribution-check.ts', 'src/App.tsx', 'phaseTemplate={phaseTemplate}', '', 'die Vorlage erreicht den Dialog nicht'],
-  ['power-distribution-check.ts', 'src/types.ts', 'phaseTemplate?:', 'phaseTemplate:', 'das Feld ist pflichtig'],
-  ['power-distribution-check.ts', LISTEN, null, "export const probe = 'sch.perPhase';", 'die alte Beschriftung'],
-  ['preflight-check.ts', LISTEN, 'bericht.assumed > 0', 'false', 'die Annahmen bleiben unerwaehnt'],
-  ['project-identity-check.ts', 'src/App.tsx', null, 'setProjectId(1);', 'ohne keepId-Fallback'],
-  ['project-identity-check.ts', 'src/components/ProjectDialog.tsx', 'onLoad(p.data, p.id)', 'onLoad(p.data)', 'ohne p.id'],
-  ['project-identity-check.ts', 'src/utils/versionStore.ts', 'floorPlan: undefined', '', 'versionStore legt den Grundriss'],
-  ['quellsprache-check.ts', 'src/components/AboutDialog.tsx', null, "export const probe = (t: any) => t('probe', 'Bitte zuerst eine Leuchte auswählen');", 'AboutDialog/teil.tsx'],
-  ['report-engine-check.ts', LISTEN, null, 'const papersPanel = f.fixture.name;', 'schedule/teil.tsx'],
-  ['retime-check.ts', 'src/core/retime.ts', null, 'export const jetzt = () => Date.now();', 'eine eigene Uhr'],
-  ['rig-cables-check.ts', LISTEN, 'cableTotals(kabelWege)', '[]', 'die Summen fehlen'],
-  ['rig-merge-check.ts', 'src/core/rigMerge.ts', null, 'export const perField = 1;', 'es gibt einen feldweisen Weg'],
-  ['rig-merge-check.ts', 'src/components/VersionDialog.tsx', 'applyMerge(', 'nichts(', 'nichts wird uebernommen'],
-  ['rohe-farben-check.ts', CSS, null, '.probe {\n  color: #123456;\n}', 'styles/teil.css'],
-  ['rohe-farben-check.ts', PLAN, null, "export const probe = '#1a1a2e';", 'plan2d/teil.tsx malt wieder'],
-  ['running-order-check.ts', 'src/App.tsx', 'moveItem(prev, id, direction)', 'prev', 'in der App nachgebaut'],
-  ['running-order-check.ts', 'src/components/ScenePanel.tsx', 'ablauf.gaps.map', 'nichts', 'verschweigt die Luecken'],
-  ['running-order-check.ts', 'src/types.ts', 'parentId?: string;', 'parentId: string;', 'parentId'],
-  ['shop-order-check.ts', LISTEN, 'bestellung.unmatched > 0', 'false', 'die ungedeckten Zeilen bleiben unerwaehnt'],
-  ['slider-groesse-check.mjs', CSS, 'input[type="range"]::-moz-range-thumb', '.probe', 'Der Griff fuer Firefox fehlt'],
-  ['slider-groesse-check.mjs', PLAN, null, 'export const probe = <input type="range" style={{ height: 4 }} />;', 'plan2d/teil.tsx'],
-  ['spec-source-check.ts', 'src/components/FixtureEditor.tsx', 'initial?.specSource', 'undefined', 'ein bestehender Beleg geht'],
-  ['spec-source-check.ts', 'src/components/PropertyPanel.tsx', 'srcMark', 'probe', 'keinen Beleg-Marker'],
-  ['stamp-check.ts', LISTEN, 'stampForStand(', 'nichts(', 'bauen keinen Stempel'],
-  ['stamp-check.ts', 'src/App.tsx', 'planContentFingerprint(', 'nichts(', 'Der Plan-Druck reicht keinen Stempel'],
-  ['stamp-check.ts', 'src/utils/plotExport.ts', 'stampLine(info.stamp, t)', "''", 'zeichnet die Stempelzeile nicht'],
-  ['universe-identity-check.ts', 'src/App.tsx', 'onSetProtocol={setDmxProtocol}', '', 'der Umschalter haengt an nichts'],
-  ['universe-identity-check.ts', 'src/types.ts', 'dmxProtocol?:', 'dmxProtocol:', 'das Feld ist pflichtig'],
-  ['universe-identity-check.ts', LISTEN, null, 'export const probe = r.value > 15;', 'die 15 steht ein zweites Mal'],
-  ['version-diff-check.ts', 'src/components/VersionDialog.tsx', 'diff.unnamed.length === 0', 'true', 'VersionDialog:'],
-  ['version-diff-check.ts', 'src/components/ChangesDialog.tsx', 'diff!.unnamed.length === 0', 'true', 'ChangesDialog:'],
-  ['version-diff-check.ts', 'src/components/DiffView.tsx', 'ALLE_KATEGORIEN.map', '[].map', 'DiffView nimmt die Kategorien'],
-  ['work-notes-check.ts', 'src/types.ts', 'workNotes?:', 'probe?:', 'ProjectData traegt die Notizen nicht'],
-  ['work-notes-check.ts', LISTEN, 'onToggleNote(', 'nichts(', 'eine Notiz abzuhaken'],
-  ['work-notes-check.ts', 'src/App.tsx', '...(workNotes.length > 0 ? { workNotes } : {})', '', '0 von 4 gefunden'],
-  ['zoom-grenze-check.mjs', 'src/components/Dock.tsx', null, 'export const probe = <div onWheel={(e) => { e.preventDefault(); }} />;', 'Dock/teil.tsx'],
-  ['zoom-grenze-check.mjs', PLAN, "'gesturechange'", "'probe'", '`gesturechange` nicht ab'],
-  ['zoom-grenze-check.mjs', CSS, 'touch-action: none', 'touch-action: auto', 'kein `touch-action: none`'],
+  ['actuals-check.ts', 'ablaufliste', 'naechsterGriff(', 'griff(', 'die Ablaufliste muss'],
+  ['actuals-check.ts', 'istzeiten', null, 'export const jetzt = () => Date.now();', 'Date.now() im Modul'],
+  ['ascii-drift-check.ts', 'bedienung', null, "export const probe = 'Geraete';", '{datei}'],
+  ['avplan-check.ts', 'app', 'venueForeign: preservedVenueRef.current', 'venueForeign: undefined', 'schreibt venueForeign nicht'],
+  ['avplan-kopien-check.ts', 'suitekopien', null, 'export const probe = 1;', 'nicht im Manifest'],
+  ['brand-tokens-check.ts', 'stile', null, '.probe { color: #D6402E; }', 'Tally-Rot steht 2-mal'],
+  ['brand-tokens-check.ts', 'stile', null, '.probe { border-radius: 3px; }', 'Rundung/Schatten ohne Token'],
+  ['brand-tokens-check.ts', 'signet', "'var(--signal)'", "'red'", 'Der Punkt des Signets'],
+  ['brand-tokens-check.ts', 'kopfzeile', '<Signet />', '', 'zeigt das Signet nicht'],
+  ['brand-tokens-check.ts', 'fehlerbild', null, 'export const probe = { borderRadius: 3 };', 'ist kein Token'],
+  ['brand-tokens-check.ts', 'themaschalter', 'setzeThema(', 'nichts(', 'Der Umschalter schaltet nicht'],
+  ['brand-tokens-check.ts', 'befehlspalette', 'e.metaKey', 'false', 'Palette hoert nicht auf Strg/Cmd'],
+  ['canvas-steuerung-check.mjs', 'zeichenflaeche', 'deselectOnClick: true', 'deselectOnClick: false', 'kein `deselectOnClick`'],
+  ['console-export-check.ts', 'listen', 'consoleFileName(projectName, consoleTarget)', "'pult.csv'", 'der Dateiname kommt nicht aus dem Modul'],
+  ['console-patch-check.ts', 'listen', 'return: returnPanel', 'return: null', 'Der Reiter zeigt kein Panel'],
+  ['console-patch-check.ts', 'pultrueckweg', null, 'export const applyPatch = 1;', 'applyPatch'],
+  ['device-library-check.ts', 'geraetebibliothek', null, 'console.log(1);', 'keine Log-Zeile'],
+  ['device-library-check.ts', 'geraetebibliothek', '/guidelines`', '`', 'guidelines-outdated ohne Link'],
+  ['device-library-check.ts', 'app', 'setLocalFixtures(customFixtures)', 'nichts()', 'App meldet die eigenen Profile nicht'],
+  ['device-library-check.ts', 'datenmodell', null, 'export interface Probe { token: string }', 'kein Token-Feld'],
+  ['device-library-check.ts', 'hostvertrag', 'deviceLibraryToken?:', 'probe?:', 'deviceLibraryToken'],
+  ['dmx-live-check.ts', 'dmxbelegung', "t('dmx.gdtfDamaged'", "t('dmx.probe'", 'keine verstaendliche Meldung'],
+  ['equipment-export-check.ts', 'listen', null, 'export const probe = (f: any) => f.dmxChannels > 0;', '{datei}'],
+  ['fixture-groups-check.ts', 'listen', 'g.missing.length > 0', 'false', 'zeigt geloeschte Mitglieder nicht'],
+  ['fixture-groups-check.ts', 'app', 'fixtureGroups={fixtureGroups}', '', 'die Gruppen erreichen den Dialog nicht'],
+  ['i18n-reachable-check.ts', 'listen', null, "export const probe = (t: any) => t('probe.fehlt', 'Missing');", 'probe.fehlt'],
+  ['i18n-reachable-check.ts', 'woerterbuch', null, "export const vergessen = {\n  'probe.lose': 'Lose',\n};", 'probe.lose'],
+  ['inventory-import-preview-check.ts', 'lagerdialog', null, 'window.confirm(1);', 'per window.confirm'],
+  ['inventory-import-preview-check.ts', 'woerterbuch', "'inventory.previewRemoves'", "'inventory.probe'", 'inventory.previewRemoves'],
+  ['kerntexte-check.ts', 'rechenkern', null, "export const probe = 'Keine Traverse';", '{datei}'],
+  ['kopfzeile-check.ts', 'stile', null, '.panel-head { border-bottom: 1px solid; }', 'Die Kopflinie ist zurueck'],
+  ['kopfzeile-check.ts', 'kopfzeile', null, 'export const probe = <Icon name="menu" />;', 'Der Hamburger ist zurueck'],
+  ['kopfzeile-check.ts', 'menuemodell', "'menu.about'", "'menu.probe'", 'Das Hilfe-Menue'],
+  ['kopfzeile-check.ts', 'menueleiste', null, "export const probe = (t: any) => t('menu.new', 'New');", 'tippt Eintraege selbst'],
+  ['kopfzeile-check.ts', 'einstellungen', 'setzeThema(', 'nichts(', 'Der Thema-Schalter ruft'],
+  ['kopfzeile-check.ts', 'seitenpanel', 'panel-rail', 'probe', 'keine eingeklappte Leiste'],
+  ['kopfzeile-check.ts', 'app', "'32px'", "'20px'", 'nicht 32 px breit'],
+  ['label-sheet-check.ts', 'listen', 'className="label-print-area"', '', 'der Druckbereich ist im Dialog nicht'],
+  ['label-sheet-check.ts', 'stile', 'visibility: hidden', 'opacity: 1', 'im Druck steht der Dialog mit auf dem Bogen'],
+  ['mvr-identity-check.ts', 'listen', 'gdtfSpecNames(', 'nichts(', 'die Kollisionen werden nicht ermittelt'],
+  ['mvr-identity-check.ts', 'mvr', null, 'export const probe = () => Math.random();', 'der Zufalls-UUID-Erzeuger ist zurueck'],
+  ['order-access-check.ts', 'ablaufrechte', 'columns.filter((c) => canEditColumn(columns, role, c.id, show).ok)',
+    '((darf) => columns.filter((c) => darf(columns, role, c.id, show).ok))(canEditColumn)', 'fuehrt eine zweite Rechnung'],
+  ['pdf-table-check.ts', 'listen', null, 'exportTable(1);exportTable(1);exportTable(1);exportTable(1);', 'eine Liste hat keinen PDF-Weg'],
+  ['pdf-table-check.ts', 'listen', 'exportTable(', 'schreibe(', 'misst nichts'],
+  ['plot-page-check.ts', 'plandruck', 'z(l.seiteBreite)', '595', 'schreibt die MediaBox nicht'],
+  ['plot-page-check.ts', 'app', '<PlotExportDialog', '<Probe', 'der Dialog haengt nicht im App-Baum'],
+  ['plot-page-check.ts', 'menuemodell', 'onExportPlot', 'probe', 'kein Menuepunkt'],
+  ['power-distribution-check.ts', 'app', 'phaseTemplate={phaseTemplate}', '', 'die Vorlage erreicht den Dialog nicht'],
+  ['power-distribution-check.ts', 'datenmodell', 'phaseTemplate?:', 'phaseTemplate:', 'das Feld ist pflichtig'],
+  ['power-distribution-check.ts', 'listen', null, "export const probe = 'sch.perPhase';", 'die alte Beschriftung'],
+  ['preflight-check.ts', 'listen', 'bericht.assumed > 0', 'false', 'die Annahmen bleiben unerwaehnt'],
+  ['project-identity-check.ts', 'app', null, 'setProjectId(1);', 'ohne keepId-Fallback'],
+  ['project-identity-check.ts', 'projektdialog', 'onLoad(p.data, p.id)', 'onLoad(p.data)', 'ohne p.id'],
+  ['project-identity-check.ts', 'versionsspeicher', 'floorPlan: undefined', '', 'versionStore legt den Grundriss'],
+  ['quellsprache-check.ts', 'bedienung', null, "export const probe = (t: any) => t('probe', 'Bitte zuerst eine Leuchte auswählen');", '{datei}'],
+  // Ohne das Wort `papersPanel`: nach dem Teilen heisst der Reiter irgendwie.
+  ['report-engine-check.ts', 'listen', '{row.map((c, j) => <td key={j}>{c}</td>)}', '<td>{f.fixture.name}</td>', '{datei}'],
+  ['retime-check.ts', 'neutaktung', null, 'export const jetzt = () => Date.now();', 'eine eigene Uhr'],
+  ['rig-cables-check.ts', 'listen', 'cableTotals(kabelWege)', '[]', 'die Summen fehlen'],
+  ['rig-merge-check.ts', 'abgleich', null, 'export const perField = 1;', 'es gibt einen feldweisen Weg'],
+  ['rig-merge-check.ts', 'versionsdialog', 'applyMerge(', 'nichts(', 'nichts wird uebernommen'],
+  ['rohe-farben-check.ts', 'stile', null, '.probe {\n  color: #123456;\n}', '{datei}'],
+  ['rohe-farben-check.ts', 'zeichenflaeche', null, "export const probe = '#1a1a2e';", '{datei} malt wieder'],
+  ['rohe-farben-check.ts', 'planobjekte', null, "export const probe = ['#1a1a2e', '#2a2a3c'];", '{datei} malt wieder'],
+  ['running-order-check.ts', 'app', 'moveItem(prev, id, direction)', 'prev', 'in der App nachgebaut'],
+  ['running-order-check.ts', 'ablaufliste', 'ablauf.gaps.map', 'nichts', 'verschweigt die Luecken'],
+  // In Kurzform, ohne `return (`: auch so darf eine herausgeloeste Liste aussehen.
+  ['running-order-check.ts', 'ablaufliste', null, 'export const Liste = ({ scenes }: any) => (<ul>{scenes.map((s: any) => <li>{s.name}</li>)}</ul>);', '{datei}'],
+  ['running-order-check.ts', 'datenmodell', 'parentId?: string;', 'parentId: string;', 'parentId'],
+  ['shop-order-check.ts', 'listen', 'bestellung.unmatched > 0', 'false', 'die ungedeckten Zeilen bleiben unerwaehnt'],
+  ['slider-groesse-check.mjs', 'stile', 'input[type="range"]::-moz-range-thumb', '.probe', 'Der Griff fuer Firefox fehlt'],
+  ['slider-groesse-check.mjs', 'zeichenflaeche', null, 'export const probe = <input type="range" style={{ height: 4 }} />;', '{datei}'],
+  ['spec-source-check.ts', 'leuchteneditor', 'initial?.specSource', 'undefined', 'ein bestehender Beleg geht'],
+  ['spec-source-check.ts', 'eigenschaften', 'srcMark', 'probe', 'keinen Beleg-Marker'],
+  ['stamp-check.ts', 'listen', 'stampForStand(', 'nichts(', 'bauen keinen Stempel'],
+  ['stamp-check.ts', 'app', 'planContentFingerprint(', 'nichts(', 'Der Plan-Druck reicht keinen Stempel'],
+  ['stamp-check.ts', 'plandruck', 'stampLine(info.stamp, t)', "''", 'zeichnet die Stempelzeile nicht'],
+  ['universe-identity-check.ts', 'app', 'onSetProtocol={setDmxProtocol}', '', 'der Umschalter haengt an nichts'],
+  ['universe-identity-check.ts', 'datenmodell', 'dmxProtocol?:', 'dmxProtocol:', 'das Feld ist pflichtig'],
+  ['universe-identity-check.ts', 'listen', null, 'export const probe = r.value > 15;', 'die 15 steht ein zweites Mal'],
+  ['version-diff-check.ts', 'versionsdialog', 'diff.unnamed.length === 0', 'true', 'VersionDialog:'],
+  ['version-diff-check.ts', 'aenderungsdialog', 'diff!.unnamed.length === 0', 'true', 'ChangesDialog:'],
+  ['version-diff-check.ts', 'vergleichsansicht', 'ALLE_KATEGORIEN.map', '[].map', 'DiffView nimmt die Kategorien'],
+  ['work-notes-check.ts', 'datenmodell', 'workNotes?:', 'probe?:', 'ProjectData traegt die Notizen nicht'],
+  ['work-notes-check.ts', 'listen', 'onToggleNote(', 'nichts(', 'eine Notiz abzuhaken'],
+  ['work-notes-check.ts', 'app', '...(workNotes.length > 0 ? { workNotes } : {})', '', '0 von 4 gefunden'],
+  ['zoom-grenze-check.mjs', 'bedienung', null, 'export const probe = <div onWheel={(e) => { e.preventDefault(); }} />;', '{datei}'],
+  ['zoom-grenze-check.mjs', 'zeichenflaeche', "'gesturechange'", "'probe'", '`gesturechange` nicht ab'],
+  ['zoom-grenze-check.mjs', 'stile', 'touch-action: none', 'touch-action: auto', 'kein `touch-action: none`'],
 ];
 
 // Jedes Skript, das Quelltext liest, hat eine Gegenprobe — auch das naechste.
@@ -250,23 +279,122 @@ const leser = [...gelesen].filter(([s, g]) => s !== 'sources-check.ts' && g.loka
 assert.deepEqual([...new Set(PROBEN.map((p) => p[0]))].sort(), leser,
   'Die Tabelle PROBEN und die Skripte, die scripts/lib/sources.mjs benutzen, gehen auseinander');
 
-/** Wohin der Inhalt einer Datei in der Probe zieht: an den geplanten Ort oder in den gleichnamigen Ordner. */
+/** Wohin der Inhalt einer Datei in der Probe zieht, wenn der Bauplan einen Ort nennt. */
 const GEPLANT: Record<string, string> = {
   'src/App.tsx': 'src/document/teil.tsx',
   'src/types.ts': 'src/model/index.ts', // und die Weiterleitung nennt den Ordner
-  [LISTEN]: 'src/schedule/teil.tsx',
+  'src/components/ScheduleDialog.tsx': 'src/schedule/teil.tsx',
   'src/components/PropertyPanel.tsx': 'src/objects/leuchte/Properties.tsx',
-  [PLAN]: 'src/plan2d/teil.tsx',
+  'src/components/PlanCanvas.tsx': 'src/plan2d/teil.tsx',
   'src/utils/fixtureSymbols.ts': 'src/objects/leuchte/plan2d.ts',
   'src/components/Scene3D.tsx': 'src/view3d/teil.tsx',
-  [CSS]: 'src/styles/teil.css',
+  'src/App.css': 'src/styles/teil.css',
 };
 const bleibt = (p: string): boolean => ['suitekopien', 'einstieg', 'pruefstaende'].includes(bereichVon(p)!);
-const neuerOrt = (p: string): string => (bleibt(p) ? p : GEPLANT[p] ?? p.replace(/(\.[^.]+)$/, '/teil$1'));
 const relativ = (von: string, nach: string): string => {
   const r = posix.relative(posix.dirname(von), nach);
-  return r.startsWith('.') ? r : `./${r}`;
+  return r === '' || r.startsWith('.') ? r || '.' : `./${r}`;
 };
+/** `ordner/` neben einer Datei: `src/a/B.tsx` → `src/a/B/name.tsx`. */
+const daneben = (p: string, name: string): string => p.replace(/(\.[^./]+)$/, `/${name}$1`);
+
+/** Der Text einer Datei, die von `von` nach `nach` zieht: die relativen Importe zeigen weiter auf dasselbe Ziel. */
+const verlegt = (text: string, von: string, nach: string): string => {
+  let raus = text;
+  for (const i of importe({ pfad: von, text }).reverse()) {
+    raus = `${raus.slice(0, i.ab)}'${relativ(nach, posix.join(posix.dirname(von), i.ziel))}'${raus.slice(i.bis)}`;
+  }
+  return raus;
+};
+
+/**
+ * Teilt eine Datei. Ein Bauteil gibt jede groessere Anweisung aus seinem Rumpf
+ * ab: JSX als Komponente unter neuem Namen, eine Funktion oder Rechnung unter
+ * ihrem alten. Ein Stilblatt zerfaellt in Abschnitte. Rechenmodule bleiben ganz,
+ * die Skripte fuehren sie aus.
+ */
+const geteilt = (pfad: string, text: string): { rest: string; stuecke: Map<string, string> } => {
+  const stuecke = new Map<string, string>();
+  if (pfad.endsWith('.css')) {
+    const abschnitte: string[] = [''];
+    for (const regel of text.split(/(?<=\n\}\n)/)) {
+      if (abschnitte.at(-1)!.length > 20_000) abschnitte.push('');
+      abschnitte[abschnitte.length - 1] += regel;
+    }
+    abschnitte.slice(1).forEach((a, i) => stuecke.set(daneben(pfad, `abschnitt${i + 1}`), a));
+    return { rest: abschnitte[0], stuecke };
+  }
+  if (!pfad.endsWith('.tsx')) return { rest: text, stuecke };
+
+  const schnitte: { ab: number; bis: number; ersatz: string }[] = [];
+  const schneide = (n: ts.Node, ziel?: ts.BindingName): void => {
+    if (n.getText().split('\n').length < 8) return;
+    let innen = n;
+    while (ts.isParenthesizedExpression(innen)) innen = innen.expression;
+    const jsx = ts.isJsxElement(innen) || ts.isJsxFragment(innen) || ts.isJsxSelfClosingElement(innen);
+    const name = `${jsx ? 'Stueck' : 'stueck'}${stuecke.size + 1}`;
+    const ort = daneben(pfad, name);
+    const rumpf = verlegt(innen.getText(), pfad, ort);
+    stuecke.set(ort, jsx ? `export const ${name} = () => (\n${rumpf}\n);\n`
+      : ziel ? `const ${ziel.getText()} = ${rumpf};\nexport const ${name} = ${ts.isIdentifier(ziel) ? ziel.text : 0};\n`
+        : `export const ${name} = () => {\n${rumpf}\n};\n`);
+    schnitte.push({ ab: n.getStart(), bis: n.end, ersatz: jsx ? `<${name} />` : ziel ? name : `${name}();` });
+  };
+  const besuche = (n: ts.Node): void => {
+    if (!ts.isBlock(n) || !ts.isFunctionLike(n.parent)) { n.forEachChild(besuche); return; }
+    if (n.statements.length < 2) return; // eine einzelne Anweisung ist schon herausgeloest
+    for (const a of n.statements) {
+      if (ts.isExpressionStatement(a)) schneide(a);
+      else if (ts.isVariableStatement(a)) for (const d of a.declarationList.declarations) if (d.initializer) schneide(d.initializer, d.name);
+    }
+  };
+  besuche(syntaxbaum({ pfad, text }));
+  let rest = text;
+  for (const { ab, bis, ersatz } of schnitte.reverse()) rest = rest.slice(0, ab) + ersatz + rest.slice(bis);
+  const holen = [...stuecke.keys()].map((o) => `import { ${basename(o, '.tsx')} } from '${relativ(pfad, o.slice(0, -4))}';\n`);
+  return { rest: holen.join('') + rest, stuecke };
+};
+
+// Der Teiler trennt wirklich: der Reiter steht danach in einer eigenen Datei, und sein alter Name nicht.
+{
+  const lang = Array.from({ length: 8 }, (_, i) => `      <p>${i}</p>`).join('\n');
+  const { rest, stuecke } = geteilt('src/a/B.tsx', `const B = () => {\n  const blatt = (\n    <>\n${lang}\n    </>\n  );\n  return <div>{blatt}</div>;\n};\n`);
+  assert.deepEqual([...stuecke.keys()], ['src/a/B/Stueck1.tsx']);
+  assert.match([...stuecke.values()][0], /^export const Stueck1 = \(\) => \(\n<>[\s\S]*<p>7<\/p>\n {4}<\/>\n\);\n$/);
+  assert.equal(rest, "import { Stueck1 } from './B/Stueck1';\nconst B = () => {\n  const blatt = <Stueck1 />;\n  return <div>{blatt}</div>;\n};\n");
+}
+
+/** Eine Runde Umbau: jede Datei zieht in ihrem Bereich um und wird geteilt, am alten Ort bleibt eine Weiterleitung. */
+const umgebaut = (stand: Map<string, string>): Map<string, string> => {
+  const raus = new Map<string, string>();
+  const lege = (pfad: string, bereich: string, text: string): void => {
+    assert.ok(!stand.has(pfad) && !raus.has(pfad), `der Umbau ueberschreibt ${pfad}`);
+    assert.equal(bereichVon(pfad), bereich, `${pfad} liegt nicht im Bereich ${bereich}`);
+    raus.set(pfad, text);
+  };
+  for (const [alt, text] of stand) {
+    if (bleibt(alt)) { raus.set(alt, text); continue; }
+    // Der geplante Ort kann schon belegt sein: dann hat ihn der echte Umbau
+    // angelegt. Sonst nebenan, und wo das den Bereich wechselte, in den
+    // gleichnamigen Ordner.
+    const zaehler = ['', '2', '3', '4', '5', '6', '7', '8', '9'];
+    const orte = [GEPLANT[alt], ...zaehler.map((z) => alt.replace(/(\.[^./]+)$/, `Teil${z}$1`)), ...zaehler.map((z) => daneben(alt, `teil${z}`))];
+    const neu = orte.find((o) => o && bereichVon(o) === bereichVon(alt) && !stand.has(o) && !raus.has(o));
+    assert.ok(neu, `kein freier Ort fuer ${alt}`);
+    const { rest, stuecke } = geteilt(neu, alt.endsWith('.css') ? text : verlegt(text, alt, neu));
+    lege(neu, bereichVon(alt)!, rest);
+    for (const [ort, stueck] of stuecke) lege(ort, bereichVon(alt)!, stueck);
+    const ziel = relativ(alt, neu.replace(/(?:\/index)?\.tsx?$/, ''));
+    raus.set(alt, alt.endsWith('.css')
+      ? `@import '${ziel}';\n`
+      : `export * from '${ziel}';\n${/^export (?:default\b|\{ default \} from)|\bas default\b/m.test(text) ? `export { default } from '${ziel}';\n` : ''}`);
+  }
+  return raus;
+};
+
+const heute = new Map<string, string>(quellpfade().map((p: string) => [p, readFileSync(join(SRC, '..', p), 'utf8')]));
+const einmal = umgebaut(heute);
+const stand = umgebaut(einmal);
 
 const probeOrdner = mkdtempSync(join(tmpdir(), 'lp-quellen-'));
 const aufraeumen = (): void => rmSync(probeOrdner, { recursive: true, force: true });
@@ -276,20 +404,24 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => pr
 for (const n of ['scripts', 'electron', '.github', 'package.json', 'index.html', 'README.md']) cpSync(join(REPO, n), join(probeOrdner, n), { recursive: true });
 cpSync(SRC, join(probeOrdner, 'src'), { recursive: true });
 symlinkSync(join(REPO, 'node_modules'), join(probeOrdner, 'node_modules'), 'junction');
+const schreibe = (pfad: string, text: string): void => {
+  mkdirSync(dirname(join(probeOrdner, pfad)), { recursive: true });
+  writeFileSync(join(probeOrdner, pfad), text);
+};
+for (const [pfad, text] of stand) schreibe(pfad, text);
+console.log(`✓ Kopie zweimal umgebaut: ${heute.size} → ${einmal.size} → ${stand.size} Dateien, jede in ihrem Bereich`);
 
-for (const alt of quellpfade()) {
-  const neu = neuerOrt(alt);
-  if (neu === alt) continue;
-  assert.equal(bereichVon(neu), bereichVon(alt), `${neu} liegt nicht im Bereich von ${alt}`);
-  const text = readFileSync(join(SRC, '..', alt), 'utf8');
-  mkdirSync(dirname(join(probeOrdner, neu)), { recursive: true });
-  writeFileSync(join(probeOrdner, neu), text.replace(/(\bfrom\s*|\bimport\s*\(?\s*|\bnew URL\(\s*)'(\.[^']+)'/g,
-    (_, davor: string, ziel: string) => `${davor}'${relativ(neu, posix.join(posix.dirname(alt), ziel))}'`));
-  const ziel = relativ(alt, neu.replace(/(?:\/index)?\.tsx?$/, ''));
-  writeFileSync(join(probeOrdner, alt), alt.endsWith('.css')
-    ? `@import '${ziel}';\n`
-    : `export * from '${ziel}';\n${/^export default|\bas default\b/m.test(text) ? `export { default } from '${ziel}';\n` : ''}`);
-}
+/** Baut einen Verstoss ein. Zurueck kommt, was sich geaendert hat, der Verstoss zuerst; leer: die Stelle gibt es nicht. */
+const verstoss = (bereich: string, alt: string | null, neu: string): Map<string, string> => {
+  const dateien = [...stand].filter(([p]) => bereichVon(p) === bereich);
+  if (alt !== null) return new Map(dateien.filter(([, t]) => t.includes(alt)).map(([p, t]) => [p, t.replaceAll(alt, neu)]));
+  // Eine neue Datei neben der groessten, und die laedt sie: `i18n:check` liest nur, was die App erreicht.
+  const [gross, text] = dateien.reduce((a, b) => (b[1].length > a[1].length ? b : a));
+  const ort = daneben(gross, 'verstoss');
+  assert.ok(!stand.has(ort) && bereichVon(ort) === bereich, `${ort} ist belegt oder liegt nicht im Bereich ${bereich}`);
+  const laden = gross.endsWith('.css') ? `@import '${relativ(gross, ort)}';\n` : `import '${relativ(gross, ort.replace(/\.tsx?$/, ''))}';\n`;
+  return new Map([[ort, `${neu}\n`], [gross, laden + text]]);
+};
 
 const befehlVon = (skript: string): string[] => {
   const befehl = Object.values(laeufe).flatMap((b) => b.split('&&')).map((b) => b.trim()).find((b) => b.endsWith(`scripts/${skript}`));
@@ -306,25 +438,28 @@ let gelaufen = 0;
 for (const skript of leser.filter((s) => !nur || s.startsWith(nur))) {
   const heil = laufe(skript);
   if (heil.code !== 0) {
-    klagen.push(`${skript}: rot, obwohl nur Dateien umgezogen sind\n${heil.aus.slice(0, 1500)}`);
+    klagen.push(`${skript}: rot, obwohl nur Dateien umgezogen und geteilt sind\n${heil.aus.slice(0, 1500)}`);
     continue;
   }
-  for (const [, datei, alt, neu, meldung] of PROBEN.filter((p) => p[0] === skript)) {
+  for (const [, bereich, alt, neu, meldung] of PROBEN.filter((p) => p[0] === skript)) {
     gelaufen += 1;
-    const ort = join(probeOrdner, neuerOrt(datei));
-    const vorher = readFileSync(ort, 'utf8');
-    if (alt !== null && !vorher.includes(alt)) {
-      klagen.push(`${skript}: „${alt}" steht nicht mehr in ${datei} — die Gegenprobe braucht eine neue Stelle`);
+    const geaendert = verstoss(bereich, alt, neu);
+    const [datei] = geaendert.keys();
+    if (!datei) {
+      klagen.push(`${skript}: „${alt}" steht nicht mehr im Bereich ${bereich} — die Gegenprobe braucht eine neue Stelle`);
       continue;
     }
-    writeFileSync(ort, alt === null ? `${vorher}\n${neu}\n` : vorher.replaceAll(alt, neu));
+    for (const [pfad, text] of geaendert) schreibe(pfad, text);
     const { code, aus } = laufe(skript);
-    writeFileSync(ort, vorher);
-    if (code === 0) klagen.push(`${skript}: der Verstoss in ${neuerOrt(datei)} bleibt unbemerkt (${alt ?? neu})`);
-    else if (!aus.includes(meldung)) klagen.push(`${skript}: rot, aber ohne „${meldung}"\n${aus.slice(0, 1500)}`);
+    for (const pfad of geaendert.keys()) {
+      if (stand.has(pfad)) schreibe(pfad, stand.get(pfad)!); else unlinkSync(join(probeOrdner, pfad));
+    }
+    const erwartet = meldung.replace('{datei}', datei);
+    if (code === 0) klagen.push(`${skript}: der Verstoss in ${datei} bleibt unbemerkt (${alt ?? neu})`);
+    else if (!aus.includes(erwartet)) klagen.push(`${skript}: rot, aber ohne „${erwartet}"\n${aus.slice(0, 1500)}`);
   }
 }
 if (nur && gelaufen === 0) klagen.push(`kein Skript beginnt mit „${nur}"`);
 assert.equal(klagen.length, 0, `Gegenproben:\n\n${klagen.join('\n\n')}`);
-console.log(`✓ ${gelaufen} Verstoesse in umgezogenen Dateien, jeder gemeldet`);
+console.log(`✓ ${gelaufen} Verstoesse nach dem Umbau, jeder gemeldet`);
 console.log('\nsources:check ok');
