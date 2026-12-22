@@ -82,6 +82,11 @@ It is **not** a replacement for Vectorworks, or Capture. It's the tool you reach
 - Not a replacement for a real photometric study — close enough for a sketch
 - With the sun on, daylight counts in real lux: direct sun through windows (walls cast shadows) on the floor, on people and on every surface under the cursor; open sky is added only where the plan has no walls or ceilings (an open-air stage)
 
+### 📷 Light meter at the subject
+- Select a person to read the light at the face like with a hand-held meter: lux and foot-candles per fixture, sun and total, and the strongest fixture against all others
+- Enter aperture, ISO, shutter and ND for a camera view and the reading also shows how many stops that camera is over or under
+- Fixtures count in a straight line: walls and flags do not block them here, and reflections are not included
+
 ### 🎚️ A fixture & gel library
 - Source Fours, PARs, Fresnels, LED panels and a few moving heads
 - Current Elation LED range built in — KL Fresnel 8 FC, KL Panel, KL Profile FC, KL PAR FC, Fuze, …
@@ -204,10 +209,11 @@ translator as their last argument (`src/core/text.ts`) instead of returning
 fixed text. The machine-readable copy of this
 declaration sits in `package.json` under `avplan.sourceLanguage`.
 
-**App icon and logo.** `build/icon.svg` (1024, navy square with pictogram and
-signet) and `public/favicon.svg` (pictogram only, for sizes below 48 px) are the
-masters; `npm i --no-save sharp png-to-ico && node scripts/make-icon.mjs`
-rasterises every PNG and `build/icon.ico` from them. The company logo files
+**App icon and logo.** The icon family lives in
+[larszu/lz-icons](https://github.com/larszu/lz-icons) — `build/icon.*`,
+`public/favicon.*`, `public/apple-touch-icon.png` and `public/icon*.png` are
+copied from there (`python3 verteilen.py lz-light-planner`), never drawn or
+re-rasterised here. The company logo files
 under `public/brand/` are the outlines from the Brand Kit 2.0 — never retyped.
 The header shows the signet without its tally dot, because the Save button
 already carries the one red of that view.

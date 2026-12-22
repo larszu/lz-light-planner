@@ -39,6 +39,7 @@
     "ios:open": "cap open ios",
     "ios:bilder": "node scripts/ios-bilder.mjs",
     "lint": "eslint .",
+    "meter:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/subject-meter-check.ts",
     "venue:check": "node --experimental-strip-types scripts/venue-exchange-check.ts",
     "diff:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/version-diff-check.ts",
     "avplan:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/avplan-check.ts",
@@ -111,7 +112,7 @@
     "@types/suncalc": "^1.9.2",
     "@types/three": "^0.185.0",
     "@vitejs/plugin-react": "^6.0.3",
-    "electron": "^42.5.0",
+    "electron": "^42.11.18",
     "electron-builder": "^26.18.1",
     "eslint": "^10.6.0",
     "eslint-plugin-react-hooks": "^7.1.1",
@@ -119,13 +120,14 @@
     "globals": "^17.7.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.62.0",
-    "vite": "^8.1.0"
+    "vite": "^8.4.5"
   },
   "build": {
     "appId": "com.larszumpe.lightplanner",
     "productName": "LZ Light Planner",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
@@ -152,7 +154,7 @@
           "arch": "arm64"
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icon.icns",
       "category": "public.app-category.graphics-design",
       "artifactName": "LZ-Light-Planner-${version}-${arch}.${ext}",
       "identity": "-",
