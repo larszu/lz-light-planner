@@ -6,12 +6,13 @@
 // Dateien werden abgelehnt.
 import assert from 'node:assert/strict';
 import {
-  toVenueExchange,
-  fromVenueExchange,
-  parseVenueExchange,
-  mergeOwnVenueFields,
-  type VenueExchange,
+  toVenueExchange, fromVenueExchange, parseVenueExchange as parseVenueExchangeVon,
+  mergeOwnVenueFields, type VenueExchange
 } from '../src/core/venueExchange.ts';
+import { aufDeutsch } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const parseVenueExchange = aufDeutsch(parseVenueExchangeVon, 1);
 
 // ── 1) Round-Trip Light → Exchange → Light ──────────────────────────────────
 const input = {

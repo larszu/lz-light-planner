@@ -36,6 +36,7 @@
 // REIN: keine Datei, kein Netz, keine Uhr.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
 import type { PlacedFixture } from '../types';
 import { FIELDS, cell, type FieldContext, type FieldId } from './reportFields';
 
@@ -49,7 +50,7 @@ import { FIELDS, cell, type FieldContext, type FieldId } from './reportFields';
  */
 export interface LabelStock {
   id: string;
-  label: string;
+  label: (t: Translate) => string;
   /** Etiketten je Zeile. */
   columns: number;
   /** Zeilen je Bogen. */
@@ -60,31 +61,30 @@ export interface LabelStock {
   marginTopMm: number;
   marginLeftMm: number;
   /** Woher die Masse stammen. */
-  note: string;
+  note: (t: Translate) => string;
 }
 
 export const STOCKS: readonly LabelStock[] = [
   {
     id: 'l7160',
-    label: 'Avery L7160 / Zweckform 3474 — 63,5 × 38,1 mm (21/Bogen)',
+    label: (t) => t('sch.lbl.l7160', 'Avery L7160 / Zweckform 3474 — 63.5 × 38.1 mm (21 per sheet)'),
     columns: 3, rows: 7, widthMm: 63.5, heightMm: 38.1,
     marginTopMm: 15.1, marginLeftMm: 7.2,
-    note: 'Der verbreitetste Universal-Bogen. Reicht für Kanal, Kreis und Zweck.',
+    note: (t) => t('sch.lbl.l7160.note', 'The most common general-purpose sheet. Enough for channel, circuit and purpose.'),
   },
   {
     id: 'l7163',
-    label: 'Avery L7163 / Zweckform 3427 — 99,1 × 38,1 mm (14/Bogen)',
+    label: (t) => t('sch.lbl.l7163', 'Avery L7163 / Zweckform 3427 — 99.1 × 38.1 mm (14 per sheet)'),
     columns: 2, rows: 7, widthMm: 99.1, heightMm: 38.1,
     marginTopMm: 15.1, marginLeftMm: 5.0,
-    note: 'Breit genug für lange Gerätenamen — die Wahl für Verteiler und Racks.',
+    note: (t) => t('sch.lbl.l7163.note', 'Wide enough for long device names — the choice for distros and racks.'),
   },
   {
     id: 'l7651',
-    label: 'Avery L7651 / Zweckform 3667 — 38,1 × 21,2 mm (65/Bogen)',
+    label: (t) => t('sch.lbl.l7651', 'Avery L7651 / Zweckform 3667 — 38.1 × 21.2 mm (65 per sheet)'),
     columns: 5, rows: 13, widthMm: 38.1, heightMm: 21.2,
     marginTopMm: 10.7, marginLeftMm: 4.7,
-    note: 'Klein: für die Leuchte selbst. Für lange Texte zu schmal — das sagt '
-      + 'die Passform-Prüfung, bevor der Bogen im Drucker liegt.',
+    note: (t) => t('sch.lbl.l7651.note', 'Small: for the fixture itself. Too narrow for long texts — the fit check says so before the sheet is in the printer.'),
   },
 ];
 
@@ -98,31 +98,31 @@ export const findStock = (id: string): LabelStock | undefined => STOCKS.find((s)
  */
 export interface LabelDef {
   id: string;
-  label: string;
+  label: (t: Translate) => string;
   /** Die Zeilen des Etiketts, von oben. Die erste ist die grosse. */
   lines: FieldId[];
   /** Wofür es gedacht ist. */
-  purpose: string;
+  purpose: (t: Translate) => string;
 }
 
 export const LABEL_DEFS: readonly LabelDef[] = [
   {
     id: 'circuit',
-    label: 'Verteiler / Kreis',
+    label: (t) => t('sch.lbl.circuit', 'Distro / circuit'),
     lines: ['circuit', 'phase', 'type', 'watt'],
-    purpose: 'Klebt am Steckplatz: welcher Kreis, welche Phase, was daran hängt.',
+    purpose: (t) => t('sch.lbl.circuit.purpose', 'Goes on the outlet: which circuit, which phase, what is plugged in.'),
   },
   {
     id: 'channel',
-    label: 'Leuchte / Kanal',
+    label: (t) => t('sch.lbl.channel', 'Fixture / channel'),
     lines: ['channel', 'unit', 'type', 'purpose'],
-    purpose: 'Klebt an der Leuchte: Kanal, Unit-Nummer, Typ und Zweck.',
+    purpose: (t) => t('sch.lbl.channel.purpose', 'Goes on the fixture: channel, unit number, type and purpose.'),
   },
   {
     id: 'address',
-    label: 'DMX-Adresse',
+    label: (t) => t('sch.lbl.address', 'DMX address'),
     lines: ['dmx', 'channel', 'type'],
-    purpose: 'Für den Patch am Gerät: Adresse in der Lesart des gewählten Protokolls.',
+    purpose: (t) => t('sch.lbl.address.purpose', 'For patching at the device: the address as the chosen protocol reads it.'),
   },
 ];
 
@@ -190,7 +190,7 @@ export function buildLabel(
     const text = String(cell(field, f, ctx));
     return {
       field,
-      fieldLabel: FIELDS[field].label,
+      fieldLabel: FIELDS[field].label(ctx.t),
       text,
       fontMm,
       fits: text.length <= fitsChars(stock, fontMm),
@@ -297,8 +297,7 @@ export function labelSheet(
  * Steht als Satz im Modul und nicht nur im Kommentar, damit die Oberflaeche
  * ihn zeigen kann, ohne ihn ein zweites Mal zu formulieren.
  */
-export const FIT_BASIS_NOTE =
-  'Die Passform ist geschätzt: ohne Textmessung lässt sich die Breite einer '
-  + `Zeichenkette nicht wissen, gerechnet wird mit einer mittleren Zeichenbreite `
-  + `von ${AVG_GLYPH_RATIO} × Schrifthöhe. Nichts wird gekürzt — ein abgeschnittener `
-  + 'Kreis ist ein falsches Etikett.';
+export const fitBasisNote = (t: Translate = sourceText): string => format(
+  t('sch.lbl.fitBasis', 'The fit is estimated: without measuring the text its width cannot be known, so an average glyph width of {ratio} × type size is used. Nothing is cut off — a circuit with a missing digit is a wrong label.'),
+  { ratio: AVG_GLYPH_RATIO },
+);

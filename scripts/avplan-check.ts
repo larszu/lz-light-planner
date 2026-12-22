@@ -3,10 +3,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  makeAvPlan, parseAvPlan, AVPLAN_KIND, foreignDomainsField,
-  avPlanImportWarning, avPlanContentCount,
-  KNOWN_DOMAIN_SLOTS, unknownDomainSlots, pickUnknownDomains,
+  makeAvPlan, parseAvPlan as parseAvPlanVon, AVPLAN_KIND, foreignDomainsField,
+  avPlanImportWarning as avPlanImportWarningVon, avPlanContentCount, KNOWN_DOMAIN_SLOTS,
+  unknownDomainSlots, pickUnknownDomains
 } from '../src/core/avplan.ts';
+import { aufDeutsch } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const parseAvPlan = aufDeutsch(parseAvPlanVon, 1);
+const avPlanImportWarning = aufDeutsch(avPlanImportWarningVon, 2);
 
 // Eine reichhaltige Lighting-Domaene (so wuerde light sie schreiben).
 const lighting = {

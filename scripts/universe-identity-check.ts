@@ -44,12 +44,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ARTNET_MAX, DEFAULT_PROTOCOL, NO_NOTE, NO_READING, PROTOCOL_LABEL, READINGS_DIVERGE_ABOVE,
-  SACN_MAX, UNIVERSE_HEADERS, artnetParts, artnetPortAddress, artnetReading, readingsDiverge,
-  sacnReading, universeReading, universeReadings, universeTable,
+  ARTNET_MAX, DEFAULT_PROTOCOL, NO_NOTE, noReading, PROTOCOL_LABEL, READINGS_DIVERGE_ABOVE,
+  SACN_MAX, universeHeaders, artnetParts, artnetPortAddress, artnetReading as artnetReadingVon,
+  readingsDiverge, sacnReading as sacnReadingVon, universeReading as universeReadingVon,
+  universeReadings as universeReadingsVon, universeTable as universeTableVon
 } from '../src/core/universeIdentity.ts';
-import { preflight, semanticIssues } from '../src/core/preflight.ts';
+import { preflight as preflightVon, semanticIssues as semanticIssuesVon } from '../src/core/preflight.ts';
 import type { FixtureCategory, PlacedFixture } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const NO_READING = noReading(tDe);
+const UNIVERSE_HEADERS = universeHeaders(tDe);
+const artnetReading = aufDeutsch(artnetReadingVon, 1);
+const sacnReading = aufDeutsch(sacnReadingVon, 1);
+const universeReading = aufDeutsch(universeReadingVon, 2);
+const universeReadings = aufDeutsch(universeReadingsVon, 2);
+const universeTable = aufDeutsch(universeTableVon, 1);
+const preflight = aufDeutsch(preflightVon, 4);
+const semanticIssues = aufDeutsch(semanticIssuesVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -261,11 +274,11 @@ const lampe = (id: string, universe?: number, category: FixtureCategory = 'profi
   // aendern — und aendert dann irgendwann nur eine.
   assert.match(dialog, /preflight\(fixtures, trusses, dmxProtocol[,)]/,
     'die Pruefung bekommt das Protokoll nicht');
-  assert.match(dialog, /universeReadings\(fixtures\.map\(\(f\) => f\.universe\), dmxProtocol\)/,
+  assert.match(dialog, /universeReadings\(fixtures\.map\(\(f\) => f\.universe\), dmxProtocol, t\)/,
     'das Blatt rechnet die Lesarten nicht aus');
   // BEIDE Spalten im Blatt, nicht nur die gewaehlte.
-  assert.match(dialog, /artnetReading\(r\.value\)/, 'die Art-Net-Spalte fehlt');
-  assert.match(dialog, /sacnReading\(r\.value\)/, 'die sACN-Spalte fehlt');
+  assert.match(dialog, /artnetReading\(r\.value, t\)/, 'die Art-Net-Spalte fehlt');
+  assert.match(dialog, /sacnReading\(r\.value, t\)/, 'die sACN-Spalte fehlt');
   // Die Grenze steht im Kern, nicht als 15 in der Ansicht: zwei Wahrheiten
   // darueber, ab wann gewarnt wird, waeren eine zu viel.
   assert.match(dialog, /readingsDiverge\(r\.value\)/, 'die Ansicht rechnet die Grenze selbst nach');

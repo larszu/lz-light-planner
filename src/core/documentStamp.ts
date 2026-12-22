@@ -24,6 +24,8 @@
 // wären schlimmer als gar kein Stempel.
 // ───────────────────────────────────────────────────────────────────────────
 
+import { format, sourceText, type Translate } from './text';
+
 export interface DocumentStamp {
   /** Projektname, wie er im Plan steht. */
   project: string;
@@ -139,9 +141,9 @@ const fmtStampDate = (iso: string): string => {
  * das als *dieser Ausdruck ist Rev 2*. Weicht der Plan ab, sagt der Stempel das
  * hin — sonst behauptet das Papier einen Stand, den es nicht hat.
  */
-export const stampLine = (stamp: DocumentStamp): string => {
+export const stampLine = (stamp: DocumentStamp, t: Translate = sourceText): string => {
   const parts = [stamp.project];
-  if (stamp.revision) parts.push(stamp.drifted ? `${stamp.revision} + Änderungen` : stamp.revision);
+  if (stamp.revision) parts.push(stamp.drifted ? format(t('doc.stamp.drifted', '{revision} + changes'), { revision: stamp.revision }) : stamp.revision);
   parts.push(fmtStampDate(stamp.printedAt));
   parts.push(`#${stamp.fingerprint}`);
   return parts.join('  ·  ');
@@ -154,8 +156,8 @@ export const stampLine = (stamp: DocumentStamp): string => {
  * die die erste Zeile als Header liest — Excel-Pivot, Import-Skript,
  * `pandas.read_csv`. Hinten steht sie da, wo eine Fußzeile hingehört.
  */
-export const csvStampRow = (stamp: DocumentStamp, columns: number): StampCell[] => {
-  const row: StampCell[] = [`# ${stampLine(stamp)}`];
+export const csvStampRow = (stamp: DocumentStamp, columns: number, t: Translate = sourceText): StampCell[] => {
+  const row: StampCell[] = [`# ${stampLine(stamp, t)}`];
   while (row.length < Math.max(1, columns)) row.push('');
   return row;
 };

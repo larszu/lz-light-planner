@@ -11,7 +11,8 @@ import { gelLibrary } from '../core/gelLibrary';
 import { fixtureLibrary } from '../core/fixtureLibrary';
 import { getFixtureCCT, cctToRgb } from '../core/colorTemp';
 import { isEstimate, isStaleSource } from '../types';
-import { useTranslation, translate, format } from '../i18n';
+import { useTranslation, format } from '../i18n';
+import type { Translate } from '../core/text';
 import { DmxLayoutEditor, GdtfImportButton } from './DmxLayoutEditor';
 import { layoutOf } from '../core/dmxLayout';
 import type { DmxAttribute } from '../types';
@@ -63,21 +64,31 @@ interface Props {
   onAreaLight: () => void;
 }
 
-// Deutsche Form ist Quellsprache und Fallback; uebersetzt wird ueber
-// `translate` gegen denselben Eintrag -- keine zweite Map, die auseinander
-// laufen koennte, wenn jemand einen Ansatz ergaenzt.
-const MOUNT_LABELS: Record<string, string> = {
-  bowens: 'Bowens S-Mount',
-  'prolock-bowens': 'ProLock Bowens',
-  junior: 'Junior Pin',
-  baby: 'Baby Pin',
-  clamp: 'C-Clamp',
-  yoke: 'Integriertes Joch',
-  none: 'Kein Ansatz',
+const MOUNT_KEYS = ['bowens', 'prolock-bowens', 'junior', 'baby', 'clamp', 'yoke', 'none'] as const;
+
+/** Eigennamen bleiben, wie sie sind; uebersetzt wird nur, was ein Wort ist. */
+const mountLabel = (t: Translate, key: string): string => {
+  switch (key) {
+    case 'bowens': return 'Bowens S-Mount';
+    case 'prolock-bowens': return 'ProLock Bowens';
+    case 'junior': return 'Junior Pin';
+    case 'baby': return 'Baby Pin';
+    case 'clamp': return 'C-Clamp';
+    case 'yoke': return t('mount.yoke', 'Built-in yoke');
+    case 'none': return t('mount.none', 'No mount');
+    default: return key;
+  }
 };
 
-const mountLabel = (language: 'de' | 'en', key: string): string =>
-  translate(language, `mount.${key}`, MOUNT_LABELS[key] ?? key);
+const wallSurfaceLabel = (t: Translate, id: WallPresetId): string => {
+  switch (id) {
+    case 'plaster': return t('wall.plaster', 'Plaster');
+    case 'woodchip': return t('wall.woodchip', 'Woodchip wallpaper');
+    case 'concrete': return t('vp.floor.concrete', 'Concrete');
+    case 'brick': return t('wall.brick', 'Brick');
+    case 'solid': return t('vp.floor.solid', 'Plain');
+  }
+};
 
 const PropertyPanel: React.FC<Props> = ({
   fixtures,
@@ -195,7 +206,7 @@ const PropertyPanel: React.FC<Props> = ({
         <div className="prop-section">
           <span className="prop-section-title">{t('prop.swapFixture', 'Swap fixture')}</span>
           <label className="prop-field">
-            <span>Typ</span>
+            <span>{t('doc.type', 'Type')}</span>
             <select
               value={f.fixture.id}
               onChange={(e) => {
@@ -613,7 +624,7 @@ const PropertyPanel: React.FC<Props> = ({
                   </select></label>
                 <label className="prop-field"><span>{t('prop.mount', 'Mount')}</span>
                   <select value={f.fixture.mountType} onChange={(e) => setSpec({ mountType: e.target.value as MountType })}>
-                    {Object.keys(MOUNT_LABELS).map((k) => <option key={k} value={k}>{mountLabel(language, k)}</option>)}
+                    {MOUNT_KEYS.map((k) => <option key={k} value={k}>{mountLabel(t, k)}</option>)}
                   </select></label>
                 {f.fixture.zoomRange && (
                   <div className="prop-field"><span>{t('prop.zoomRangeSpec', 'Zoom range (°)')}</span>
@@ -967,7 +978,7 @@ const PropertyPanel: React.FC<Props> = ({
             <span>{t('prop.surface', 'Surface')}</span>
             <select value={w.material ?? DEFAULT_WALL_MATERIAL}
               onChange={(e) => { const id = e.target.value as WallPresetId; onUpdateWall(w.id, { material: id, color: wallPreset(id).defaultColor }); }}>
-              {WALL_PRESETS.map((wp) => <option key={wp.id} value={wp.id}>{translate(language, `wallPreset.${wp.id}`, wp.label)}</option>)}
+              {WALL_PRESETS.map((wp) => <option key={wp.id} value={wp.id}>{wallSurfaceLabel(t, wp.id)}</option>)}
             </select>
           </label>
           <label className="prop-field">

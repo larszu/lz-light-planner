@@ -39,14 +39,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  MERGE_REFUSAL_LABEL,
-  applyMerge,
-  mergePlan,
-  openCount,
-  type MergeEntry,
-  type MergePlan,
+  mergeRefusalLabel, applyMerge, mergePlan as mergePlanVon, openCount, type MergeEntry,
+  type MergePlan
 } from '../src/core/rigMerge.ts';
 import type { PlacedFixture, ProjectData } from '../src/types.ts';
+import { aufDeutsch, tDe } from './deutsch.ts';
+
+// Der Wortlaut wird an der deutschen Fassung geprueft (#201).
+const MERGE_REFUSAL_LABEL = new Proxy({} as Record<string, string>, { get: (_, r) => mergeRefusalLabel(r as never, tDe) });
+const mergePlan = aufDeutsch(mergePlanVon, 3);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -214,10 +215,10 @@ const finde = (p: MergePlan, id: string): MergeEntry => {
 // ─── 7. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
   const dialog = lies('../src/components/VersionDialog.tsx');
-  assert.match(dialog, /mergePlan\(selected\.doc, currentDoc, licht\)/,
+  assert.match(dialog, /mergePlan\(selected\.doc, currentDoc, licht, t\)/,
     'der gewaehlte Stand ist nicht der Ursprung des Abgleichs');
   assert.match(dialog, /applyMerge\(currentDoc, theirDoc, plan\.entries\)/, 'nichts wird uebernommen');
-  assert.match(dialog, /MERGE_REFUSAL_LABEL\[p\.refusal\]/, 'die Absage bleibt stumm');
+  assert.match(dialog, /mergeRefusalLabel\(p\.refusal, t\)/, 'die Absage bleibt stumm');
   assert.match(dialog, /type="file"/, 'es gibt keinen Weg, die andere Fassung zu laden');
   // Der Uebernehmen-Knopf ist gesperrt, solange niemand etwas gewaehlt hat.
   assert.match(dialog, /disabled=\{plan\.entries\.every\(\(e\) => !e\.choice\)\}/,

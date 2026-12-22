@@ -4,6 +4,7 @@ import type { Fixture, Truss } from '../types';
 import { fixtureLibrary } from '../core/fixtureLibrary';
 import type { ThreePointConfig } from '../core/autoLighting';
 import { useTranslation } from '../i18n';
+import type { Translate } from '../core/text';
 
 interface Props {
   targetLux: number; // from heatmap target, 0 = off
@@ -13,14 +14,13 @@ interface Props {
 }
 
 // Die Beschriftungen stehen auf Modulebene und koennen den Hook nicht
-// aufrufen. Deshalb traegt jeder Eintrag seinen Schluessel mit; uebersetzt
-// wird beim Rendern, wo `t` verfuegbar ist.
+// aufrufen. Deshalb bekommt jeder Eintrag `t` beim Rendern.
 const CONTRAST_PRESETS = [
-  { key: 'dlg.3pt.ratio15', label: '1.5:1 – Sehr weich (Flat/TV)', value: 1.5 },
-  { key: 'dlg.3pt.ratio2', label: '2:1 – Weich (Deakins Standard)', value: 2 },
-  { key: 'dlg.3pt.ratio3', label: '3:1 – Natürlich', value: 3 },
-  { key: 'dlg.3pt.ratio4', label: '4:1 – Dramatisch', value: 4 },
-  { key: 'dlg.3pt.ratio8', label: '8:1 – Noir / Low-Key', value: 8 },
+  { label: (t: Translate) => t('dlg.3pt.ratio15', '1.5:1 – Very soft (flat/TV)'), value: 1.5 },
+  { label: (t: Translate) => t('dlg.3pt.ratio2', '2:1 – Soft (Deakins standard)'), value: 2 },
+  { label: (t: Translate) => t('dlg.3pt.ratio3', '3:1 – Natural'), value: 3 },
+  { label: (t: Translate) => t('dlg.3pt.ratio4', '4:1 – Dramatic'), value: 4 },
+  { label: (t: Translate) => t('dlg.3pt.ratio8', '8:1 – Noir / low key'), value: 8 },
 ];
 
 const ThreePointDialog: React.FC<Props> = ({ targetLux, trusses, onGenerate, onCancel }) => {
@@ -112,7 +112,7 @@ const ThreePointDialog: React.FC<Props> = ({ targetLux, trusses, onGenerate, onC
           <select value={contrastRatio}
             onChange={(e) => setContrastRatio(Number(e.target.value))}>
             {CONTRAST_PRESETS.map((p) => (
-              <option key={p.value} value={p.value}>{t(p.key, p.label)}</option>
+              <option key={p.value} value={p.value}>{p.label(t)}</option>
             ))}
           </select>
           <div className="three-point-dim" style={{ marginTop: 6 }}>
