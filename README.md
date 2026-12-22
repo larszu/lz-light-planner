@@ -219,7 +219,9 @@ product name.
 copy under `src/avplan/<name>/` with a `MANIFEST.json` (SHA-256 per file).
 Today that is `@avplan/floorplan`: the floor-plan loader (images, PDF via
 pdf.js passed in, drag & drop) and the venue-exchange schema (with the optional
-room fields: ceiling, floor, seating blocks, video walls); and `@avplan/scene3d`,
+room fields: ceiling, floor, walls, seating blocks, video walls). The package can
+also read a plan as a drawing (vector PDF, DXF, scale, walls, rooms); Light does
+not use that part yet, and the build leaves it out. The second one is `@avplan/scene3d`,
 from which the Render view takes its haze beams (raymarched, now entering the
 cone exactly, without grain, with slowly drifting uneven haze), the sky and
 sun position (`Himmel`, `sonnenstand`; also the source of the heat-map's
@@ -227,8 +229,9 @@ daylight), the built people (`erzeugeMensch`) and the GLB person loader with
 the seated pose. The light scale shared by spotlights and daylight is
 explained in `src/core/daylightRender.ts`. The beam density still follows the dimmer,
 as before. **Do not edit
-the copy** — change the package in the suite and run `npm run pakete:verteilen`
-there. `npm run kopien:check` recomputes every hash and fails on a changed or
+the copy** — change the package in the suite and run
+`npm run pakete:verteilen -- --planer lz-light-planner` there (`=<folder>` after the
+name for a checkout in another place). `npm run kopien:check` recomputes every hash and fails on a changed or
 unlisted file.
 
 ---
