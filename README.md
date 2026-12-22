@@ -163,6 +163,8 @@ Or run from source:
 npm install
 npm run dev          # web preview in the browser
 npm run electron:dev # the actual desktop app
+npm run ios:sync     # build + Capacitor sync for the iPhone/iPad app (macOS, Xcode)
+npm run ios:open     # open the Xcode project
 ```
 
 The dev server binds a fixed port with `strictPort` — the LZ Planner Suite
@@ -232,6 +234,7 @@ unlisted file.
 ## 📚 Documentation
 
 - [`INTEGRATION.md`](INTEGRATION.md) — how the lighting planner is structured
+- [`docs/ios.md`](docs/ios.md) — the iPhone and iPad app (Capacitor): what it can do on the phone, where exports go, how to build it, and what signing and TestFlight would cost
 - [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — Wissensstand: Entscheidungen, Verifikation, offene Punkte (aus Issues, PRs, Doku)
   for embedding in a host app (Cable-Planner), and exactly what is done versus
   what remains.
