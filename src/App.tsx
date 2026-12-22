@@ -39,6 +39,8 @@ import { jpegToPdfBlob, dataUrlToBytes } from './utils/pdfExport';
 import { seitenLayout } from './utils/plotPage';
 import { composePlot } from './utils/plotExport';
 import AboutDialog from './components/AboutDialog';
+import UpdateDialog from './components/UpdateDialog';
+import { updatesBridge, type UpdateCheck } from './lib/updates';
 import { Icon } from './components/Icon';
 import InventoryDialog from './inventory/InventoryDialog';
 import { drawHeatMapLegend } from './utils/heatmapLegend';
@@ -266,6 +268,15 @@ const App: React.FC = () => {
   const [dmxInOpen, setDmxInOpen] = useState(false);
   const [areaLightOpen, setAreaLightOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // Beim Start wird nur geprueft (#196). Ein Dialog kommt allein, wenn es etwas
+  // Neues gibt; „aktuell" und „offline" bleiben still.
+  const [updateDialog, setUpdateDialog] = useState<{ initial?: UpdateCheck } | null>(null);
+  const closeUpdateDialog = useCallback(() => setUpdateDialog(null), []);
+  useEffect(() => {
+    void updatesBridge()?.check().then((r) => {
+      if (r.state === 'available') setUpdateDialog((offen) => offen ?? { initial: r });
+    });
+  }, []);
   const [inventoryOpen, setInventoryOpen] = useState(false);
   const [versionOpen, setVersionOpen] = useState(false);
   const [changesOpen, setChangesOpen] = useState(false);
@@ -1796,6 +1807,7 @@ const App: React.FC = () => {
         onVersions={() => setVersionOpen(true)}
         onChanges={() => setChangesOpen(true)}
         onAbout={() => setAboutOpen(true)}
+        onCheckUpdates={updatesBridge() ? () => setUpdateDialog({}) : undefined}
         onCopy={handleCopy}
         onPaste={handlePaste}
         onDuplicate={handleDuplicate}
@@ -2158,6 +2170,14 @@ const App: React.FC = () => {
           onLocate={(ids) => { if (ids.length) { setSelectedIds(new Set(ids)); setViewMode('2d'); setScheduleOpen(false); } }}
           onUpdateFixture={handleUpdateFixture}
           onClose={() => setScheduleOpen(false)}
+        />
+      )}
+      {/* Vor dem Projektdialog, damit „Projekt speichern" darueber aufgeht. */}
+      {updateDialog && (
+        <UpdateDialog
+          initial={updateDialog.initial}
+          onSaveProject={() => setProjectDialogMode('save')}
+          onClose={closeUpdateDialog}
         />
       )}
       {projectDialogMode && (

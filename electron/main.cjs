@@ -4,6 +4,7 @@ const dgram = require('dgram');
 const os = require('os');
 const fs = require('fs');
 const { textMitProjektNummer } = require('./lzmProjektMarker.cjs');
+const { createUpdates } = require('./updater.cjs');
 
 // Electron leitet userData aus dem productName ab. Seit der Umbenennung in
 // „LZ Light Planner" laege das Token der Geraetebibliothek und der
@@ -182,6 +183,23 @@ ipcMain.handle('dmx-in:universes', (_e, opts) =>
   ({ errors: joinGroups(Array.isArray(opts && opts.universes) ? opts.universes : [], (opts && opts.iface) || undefined) }));
 
 ipcMain.handle('dmx-in:stop', () => { stopDmxIn(); return true; });
+
+// ── Updates (#196) ─────────────────────────────────────────────────────────
+// `electron-updater` wird erst bei der ersten Pruefung geladen.
+const updates = createUpdates({
+  loadUpdater: () => require('electron-updater').autoUpdater,
+  app,
+  shell,
+  platform: process.platform,
+  portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
+  send: (ereignis) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('updates:event', ereignis);
+  },
+});
+ipcMain.handle('updates:check', () => updates.check());
+ipcMain.handle('updates:download', () => updates.download());
+ipcMain.handle('updates:install', () => updates.install());
+ipcMain.handle('updates:open-release', (_e, version) => updates.openRelease(version));
 
 // Runtime window / taskbar icon. dist/ and electron/ sit side by side both in
 // dev (after `vite build`) and inside the packaged asar; icon.png is copied

@@ -72,6 +72,7 @@ interface Props {
   onVersions: () => void;
   onChanges: () => void;
   onAbout: () => void;
+  onCheckUpdates?: () => void;
   // Ab 2026-09-11 im Menue-Modell und damit auch in der Kommandopalette.
   // Sie waren vorher nur an Tastenkuerzeln erreichbar.
   onCopy: () => void;
@@ -123,6 +124,7 @@ const TopBar: React.FC<Props> = (p) => {
       onToggleSnap: p.onToggleSnap,
       onToggleFocusNotes: p.onToggleFocusNotes,
       onAbout: p.onAbout,
+      onCheckUpdates: p.onCheckUpdates,
       onExportAvplan: p.onExportAvplan,
       onImportAvplan: p.onImportAvplan,
       onExportVenue: p.onExportVenue,
