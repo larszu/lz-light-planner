@@ -155,6 +155,7 @@ export interface Fixture {
   manufacturer: string;
   category: FixtureCategory;
   wattage: number;
+  /** 0 heisst: der Hersteller nennt keinen Lichtstrom. Gerechnet wird dann aus `photometric`. */
   lumens: number;
   // ── Photometric reference (lux at specific distance) ──
   photometric?: PhotometricData;           // bare/with standard reflector
@@ -292,6 +293,14 @@ export const isStaleSource = (
  */
 export const isEstimate = (entry: { source: string } | undefined): boolean =>
   entry !== undefined && /gesch(ä|ae)tzt|estimat/i.test(entry.source);
+
+/**
+ * Zu diesem Feld gibt es keine Herstellerangabe. Im Unterschied zur Schaetzung
+ * ist hier nichts gerechnet: das Feld steht auf 0 oder auf einem Nachbarwert,
+ * weil der Typ eine Zahl verlangt, und der Text sagt, auf welchem.
+ */
+export const isNotStated = (entry: { source: string } | undefined): boolean =>
+  entry !== undefined && /^not stated\b/i.test(entry.source);
 
 export interface PlacedFixture {
   id: string;
