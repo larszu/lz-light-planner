@@ -52,7 +52,7 @@ const INNEN: Partial<Record<ts.SyntaxKind, [number, number]>> = {
 const HARMLOS = new Set(
   [
     // Deutsch mit echter Vokalfolge
-    'neu', 'neue', 'neuer', 'neues', 'neuen', 'aktuell', 'aktuelle', 'aktuellem',
+    'neu', 'neue', 'neuer', 'neues', 'neuen', 'neuere', 'neueren', 'neuesten', 'aktuell', 'aktuelle', 'aktuellem',
     'manuell', 'manuelle', 'lebensdauer', 'dauer', 'schauen',
     // 2026-09-09: „Zuschauer" kam mit `orderAccess.ts` dazu. Zu-schauen, nicht
     // „Zuschueren" — die Silbengrenze faellt zwischen u und e, genau wie bei

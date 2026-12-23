@@ -39,6 +39,7 @@
     "ios:open": "cap open ios",
     "ios:bilder": "node scripts/ios-bilder.mjs",
     "lint": "eslint .",
+    "updates:check": "node --experimental-strip-types scripts/updates-check.ts",
     "meter:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/subject-meter-check.ts",
     "venue:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/venue-exchange-check.ts",
     "diff:check": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/version-diff-check.ts",
@@ -96,6 +97,8 @@
     "dmx:send": "node --experimental-strip-types --import ./scripts/register-ts-ext.mjs scripts/dmx-send.ts"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
+    "js-yaml": "^4.3.3",
     "pdfjs-dist": "^6.0.227",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
@@ -132,6 +135,14 @@
       "output": "release",
       "buildResources": "build"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "larszu",
+        "repo": "lz-light-planner",
+        "releaseType": "release"
+      }
+    ],
     "files": [
       "dist/**/*",
       "electron/**/*"

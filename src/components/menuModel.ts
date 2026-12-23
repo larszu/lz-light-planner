@@ -52,6 +52,8 @@ export interface MenuBarProps {
   onToggleHeatMap: () => void;
   onToggleSnap: () => void;
   onAbout: () => void;
+  /** Nur in der installierten App; im Browser fehlt der Eintrag. */
+  onCheckUpdates?: () => void;
   // Ab 2026-09-11: was frueher nur im Hamburger stand und der Palette
   // deshalb fehlte. Wer einen Eintrag hier ergaenzt, bekommt ihn in beiden
   // Wegen — das ist der ganze Punkt dieser Datei.
@@ -151,6 +153,7 @@ export function buildMenus(p: MenuBarProps, t: Uebersetzen): MenuGroup[] {
     ] },
     { id: 'help', label: t('menu.help', 'Help'), items: [
       { label: t('menu.about', 'About LZ Light Planner…'), onClick: p.onAbout },
+      ...(p.onCheckUpdates ? [{ label: t('menu.updates', 'Check for updates…'), onClick: p.onCheckUpdates }] : []),
       { label: '', separator: true },
       // Die Sprache steht im Einstellungen-Dialog. Der Eintrag hier fuehrt
       // dorthin, statt sie ein zweites Mal umzuschalten.

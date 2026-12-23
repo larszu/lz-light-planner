@@ -84,6 +84,7 @@ export const BEREICHE = {
       'src/components/ImageExportDialog.tsx', 'src/components/LayersPanel.tsx', 'src/components/PersonLookEditor.tsx', 'src/components/PlotExportDialog.tsx',
       'src/components/ScaleDialog.tsx', 'src/components/Sidebar.tsx', 'src/components/StatusBar.tsx',
       'src/components/SunSection.tsx', 'src/components/ThreePointDialog.tsx', 'src/components/ToolRail.tsx',
+      'src/components/UpdateDialog.tsx',
       'src/components/ViewPanel.tsx',
     ],
   },
