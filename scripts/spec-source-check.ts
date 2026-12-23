@@ -18,7 +18,8 @@
 // Schritt weggeworfen. ADR-005 Regel 1 — bewahren.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isEstimate, isStaleSource } from '../src/types.ts';
+import { isEstimate, isNotStated, isStaleSource } from '../src/types.ts';
+import { fixtureLibrary } from '../src/core/fixtureLibrary.ts';
 
 // 1) Schaetzung und Ablesung sind unterscheidbar.
 assert.equal(isEstimate({ source: 'geschätzt: aus 750 W und Wirkungsgrad' }), true);
@@ -68,5 +69,24 @@ for (const feld of ['wattage', 'lumens', 'beamAngle', 'fieldAngle', 'cutoffAngle
   );
 }
 console.log('✓ Die Kenndaten-Felder zeigen ihren Beleg');
+
+// 5) Der Katalog: kein Eintrag traegt mehr die kopierten Platzhalter, und wo
+//    Belege stehen, passen sie zum Wert.
+assert.ok(isNotStated({ source: 'not stated by the manufacturer' }) && !isNotStated({ source: 'data sheet: 380W' }) && !isNotStated(undefined));
+assert.ok(panel.includes('isNotStated(entry)'), 'ein fehlender Wert sieht in der Leiste aus wie ein belegter');
+for (const f of fixtureLibrary) {
+  const kopiert = [f.wattage === 307, f.lumens === 8200, f.weight === 42.5].filter(Boolean).length;
+  assert.ok(kopiert < 2, `${f.id}: Platzhalterwerte 307 W / 8200 lm / 42,5 kg`);
+  for (const [feld, e] of Object.entries(f.specSource ?? {})) {
+    assert.equal(isStaleSource(e, (f as unknown as Record<string, unknown>)[feld]), false, `${f.id}.${feld}: Beleg nennt ${e.value}`);
+    assert.equal(isEstimate(e), false, `${f.id}.${feld}: geschaetzt`);
+  }
+  if (f.lumens === 0) assert.ok(f.photometric && isNotStated(f.specSource?.lumens), `${f.id}: 0 lm ohne Begruendung oder ohne Lux-Referenz`);
+}
+for (const id of ['elation-proteus-maximus', 'elation-fuze-max-profile', 'elation-kl-panel-xl', 'adj-vizi-beam-12rx', 'adj-focus-spot-6z', 'cameo-evos-s3', 'cameo-otos-b5', 'chauvet-rogue-r2-spot']) {
+  const f = fixtureLibrary.find((x) => x.id === id);
+  for (const feld of ['wattage', 'lumens', 'beamAngle', 'fieldAngle', 'weight']) assert.ok(f?.specSource?.[feld], `${id}.${feld} ohne Quelle`);
+}
+console.log('✓ Der Katalog traegt keine kopierten Platzhalter, und die Belege passen zum Wert');
 
 console.log('\nAlle Herkunfts-Checks bestanden.');

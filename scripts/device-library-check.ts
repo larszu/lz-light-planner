@@ -80,7 +80,8 @@ const HERSTELLER_DOMAINS: Record<string, string[]> = {
   'Astera': ['astera-led.com'],
   'Elation': ['elationlighting.com'],
   'ADJ': ['adj.com'],
-  'Cameo': ['cameolight.com'],
+  // Cameo ist die Lichtmarke der Adam Hall GmbH; ausgelaufene Geraete stehen nur noch dort.
+  'Cameo': ['cameolight.com', 'adamhall.com'],
   'Aputure': ['aputure.com'],
 };
 let belegt = 0;
@@ -132,10 +133,12 @@ ok(`${seiten} Katalog-Profile mit Produktseite, alle auf der Domain ihres Herste
 //                          Geraets gibt 404.
 //   Clay Paky Mythos 2     weder im Produktkatalog noch in der Download-Liste;
 //                          abgekuendigt.
-//   Chauvet Rogue R2 Spot  `/products/rogue-r2-spot/` leitet auf eine
-//                          VIDEO-Seite um. Chauvet fuehrt „R2E Spot" und
-//                          „R2X Spot" — der Katalogname ist falsch, und DAS
-//                          ist der eigentliche Befund.
+//   Chauvet Rogue R2 Spot  abgekuendigt; `/products/rogue-r2-spot/` leitet auf
+//                          eine VIDEO-Seite um, heute gibt es „R2E Spot" und
+//                          „R2X Spot". Das Handbuch Rev. 4 von 2014 liegt nur
+//                          noch bei Haendlern; die Werte daraus stehen mit
+//                          Quelle in `specSource`, ein Link waere keiner auf
+//                          der Domain des Herstellers.
 //
 // Ein Verweis auf eine Videoseite oder auf das Handbuch eines anderen Modells
 // waere ein Beleg, der keiner ist.
