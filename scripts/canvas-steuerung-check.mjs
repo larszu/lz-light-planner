@@ -29,27 +29,19 @@
 // nicht auf. Die Abmachung steht deshalb im Kopf dieser Datei ausgeschrieben,
 // damit sie beim Lesen wiederfindbar ist und nicht nur in einem fremden Repo.
 // ───────────────────────────────────────────────────────────────────────────
-import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { quellcode } from './lib/sources.mjs';
 
-const WURZEL = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DATEI = join(WURZEL, 'src/components/PlanCanvas.tsx');
-
-const quelle = readFileSync(DATEI, 'utf8');
 // Kommentare weg, bevor gemessen wird. Sonst ist der Lauf gruen, weil im Kopf
 // der Datei steht, was der Code tun SOLL — derselbe Fehler, den
 // `zoom-grenze-check.mjs` schon einmal gemacht hat.
-const code = quelle
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .replace(/^[ \t]*\/\/.*$/gm, '');
+const code = quellcode('zeichenflaeche', 'planobjekte');
 
 const fehler = [];
 
 // ── 1. Der Zweig fuer die leere Flaeche ───────────────────────────────────
 //
 // Er ist das Ende des `activeTool === 'select'`-Blocks. Gesucht wird der
-// letzte `dragRef.current = { type: 'pan'` der Datei, denn die frueheren
+// letzte `dragRef.current = { type: 'pan'` im Bereich, denn die frueheren
 // gehoeren zum Hand-Werkzeug und zur mittleren Maustaste.
 const panStellen = [...code.matchAll(/dragRef\.current = \{ type: 'pan'/g)];
 if (panStellen.length < 2) {
@@ -89,12 +81,12 @@ if (!/const ctrl = e\.shiftKey \|\| e\.ctrlKey \|\| e\.metaKey/.test(code)) {
 
 // ── 4. Die Gegenprobe zum Lauf selbst ─────────────────────────────────────
 //
-// Ohne sie waere ein Lauf, der die Datei nicht findet oder eine leere liest,
+// Ohne sie waere ein Lauf, der am falschen Ort liest oder Leeres findet,
 // gruen — und genau so sieht ein kaputtes Muster aus.
 if (code.length < 1000 || !code.includes("activeTool === 'select'")) {
   fehler.push(
-    'In der gelesenen Datei steht kein `activeTool === \'select\'`. Entweder ' +
-      'ist der Pfad falsch, oder der Canvas ist umgebaut — dann gehoert ' +
+    'Im gelesenen Bereich steht kein `activeTool === \'select\'`. Entweder ' +
+      'ist der Bereich falsch, oder der Canvas ist umgebaut — dann gehoert ' +
       'dieser Lauf nachgezogen, nicht ueberlesen.',
   );
 }

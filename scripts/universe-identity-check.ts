@@ -51,6 +51,7 @@ import {
 } from '../src/core/universeIdentity.ts';
 import { preflight as preflightVon, semanticIssues as semanticIssuesVon } from '../src/core/preflight.ts';
 import type { FixtureCategory, PlacedFixture } from '../src/types.ts';
+import { quellcode, quelltext } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -65,18 +66,6 @@ const preflight = aufDeutsch(preflightVon, 4);
 const semanticIssues = aufDeutsch(semanticIssuesVon, 2);
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Wer eine abgeschaffte Bauform verbietet, muss sie in der Begruendung
- * zitieren duerfen — sonst steht im Code kein Wort mehr darueber, warum sie
- * weg ist. Also erst die Kommentare weg, dann pruefen.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 const lampe = (id: string, universe?: number, category: FixtureCategory = 'profile'): PlacedFixture => ({
   id,
@@ -248,7 +237,7 @@ const lampe = (id: string, universe?: number, category: FixtureCategory = 'profi
   // Als dort zuletzt Felder fehlten, verlor GENAU DER WEG UEBER SIE sie still,
   // und niemand merkte es bis zum naechsten Export. Der Waechter zaehlt
   // deshalb die Vorkommen, statt sich auf eines zu verlassen.
-  const app = ohneKommentare('../src/App.tsx');
+  const app = quellcode('app');
   const schreibstellen = [...app.matchAll(/^\s*dmxProtocol,$/gm)];
   assert.equal(schreibstellen.length, 4,
     `dmxProtocol steht an ${schreibstellen.length} von 4 ProjectData-Bauplaetzen`);
@@ -260,13 +249,13 @@ const lampe = (id: string, universe?: number, category: FixtureCategory = 'profi
     'die Lesart wird beim Laden nicht zurueckgesetzt');
 
   // Das Feld ist optional — alte Projekte laden unveraendert.
-  assert.match(lies('../src/types.ts'), /dmxProtocol\?: DmxProtocol;/,
+  assert.match(quelltext('datenmodell'), /dmxProtocol\?: DmxProtocol;/,
     'das Feld ist pflichtig und bricht damit jede vorhandene Datei');
 }
 
 // ─── 7. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   // Was hinter `dmxProtocol` folgt, ist hier ABSICHTLICH offen: seit Bedarf
   // 141 geht die Phasen-Vorlage als viertes mit, und dass sie das tut, haelt
   // `power-distribution-check.ts` fest. Wer beide Waechter auf dieselbe
@@ -291,7 +280,7 @@ const lampe = (id: string, universe?: number, category: FixtureCategory = 'profi
   assert.doesNotMatch(dialog, /t\(`(dlg\.)?sch\.uni\./, 'Template-Schluessel — der i18n-Guard sieht sie nicht');
   assert.match(dialog, /'(dlg\.)?sch\.uni\.protocol'/);
 
-  const app = ohneKommentare('../src/App.tsx');
+  const app = quellcode('app');
   assert.match(app, /dmxProtocol=\{dmxProtocol\}/, 'das Protokoll erreicht den Dialog nicht');
   assert.match(app, /onSetProtocol=\{setDmxProtocol\}/, 'der Umschalter haengt an nichts');
 

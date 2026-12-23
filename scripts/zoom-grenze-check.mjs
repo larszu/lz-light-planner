@@ -36,28 +36,20 @@
 // braeuchte es ein echtes Fenster und eine echte Geste. Er prueft die drei
 // Voraussetzungen, ohne die es sicher falsch ist.
 // ───────────────────────────────────────────────────────────────────────────
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { alleQuellen, quelltext, stilregeln } from './lib/sources.mjs';
 
-const WURZEL = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-const dateien = [];
-const gehe = (d) => {
-  for (const e of readdirSync(d)) {
-    const p = join(d, e);
-    if (statSync(p).isDirectory()) { if (e !== 'node_modules') gehe(p); }
-    else if (/\.tsx?$/.test(e)) dateien.push(p);
-  }
-};
-gehe(join(WURZEL, 'src'));
+const dateien = alleQuellen();
 
 // ── Regel 1: `preventDefault()` in einem React-`onWheel` ──────────────────
 //
 // Zwei Schreibweisen kommen vor: die Funktion steht direkt im JSX, oder sie
 // steht darueber und wird beim Namen genannt. Beide werden geprueft — die
 // zweite ist die haeufigere und die unauffaelligere.
-const passiveFalle = (quelle) => {
+//
+// Steht der Rumpf nicht in derselben Datei, wird er im uebrigen Quelltext
+// gesucht: wer den Radhandler in ein eigenes Modul legt, hat denselben Fehler.
+const passiveFalle = (quelle, uebrige = []) => {
   const treffer = [];
   // a) inline: onWheel={(e) => { ... preventDefault() ... }}
   for (const m of quelle.matchAll(/onWheel=\{([\s\S]{0,400}?)\}\}/g)) {
@@ -66,8 +58,9 @@ const passiveFalle = (quelle) => {
   // b) benannt: onWheel={handleWheel} — dann den Rumpf jener Funktion lesen.
   for (const m of quelle.matchAll(/onWheel=\{(\w+)\}/g)) {
     const name = m[1];
-    const def = new RegExp(`const\\s+${name}\\s*=\\s*\\([\\s\\S]{0,4000}?\\n\\s*\\};`).exec(quelle);
-    if (def && /preventDefault\s*\(/.test(def[0])) treffer.push({ index: m.index, name });
+    const def = new RegExp(`const\\s+${name}\\s*=\\s*\\([\\s\\S]{0,4000}?\\n\\s*\\};`);
+    const orte = def.test(quelle) ? [quelle] : uebrige;
+    if (orte.some((q) => /preventDefault\s*\(/.test(def.exec(q)?.[0] ?? ''))) treffer.push({ index: m.index, name });
   }
   return treffer;
 };
@@ -75,10 +68,8 @@ const passiveFalle = (quelle) => {
 const fehler = [];
 let geprüfteCanvas = 0;
 
-for (const datei of dateien) {
-  const quelle = readFileSync(datei, 'utf8');
-  const kurz = datei.replace(WURZEL + '/', '');
-  for (const t of passiveFalle(quelle)) {
+for (const { pfad: kurz, text: quelle } of dateien) {
+  for (const t of passiveFalle(quelle, dateien.map((d) => d.text))) {
     const zeile = quelle.slice(0, t.index).split('\n').length;
     fehler.push(
       `${kurz}:${zeile} — \`onWheel=${t.name === '(inline)' ? '{...}' : `{${t.name}}`}\` ruft ` +
@@ -90,10 +81,10 @@ for (const datei of dateien) {
 }
 
 // ── Regel 2: der eigene Listener am Plan-Canvas ──────────────────────────
-const plan = readFileSync(join(WURZEL, 'src/components/PlanCanvas.tsx'), 'utf8');
+const plan = quelltext('zeichenflaeche');
 if (!/addEventListener\(\s*'wheel'[\s\S]{0,200}?passive:\s*false/.test(plan)) {
   fehler.push(
-    'src/components/PlanCanvas.tsx registriert kein `wheel` mit `{ passive: false }`. ' +
+    'Die Zeichenflaeche registriert kein `wheel` mit `{ passive: false }`. ' +
       'Ohne das kann der Plan den Seiten-Zoom nicht abfangen.',
   );
 }
@@ -101,7 +92,7 @@ if (!/addEventListener\(\s*'wheel'[\s\S]{0,200}?passive:\s*false/.test(plan)) {
 // dort weiter die Seite, und zwar nur dort — der unangenehmste Fall.
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) {
   if (!plan.includes(`'${g}'`)) {
-    fehler.push(`src/components/PlanCanvas.tsx faengt \`${g}\` nicht ab (Safari-Trackpad).`);
+    fehler.push(`Die Zeichenflaeche faengt \`${g}\` nicht ab (Safari-Trackpad).`);
   }
 }
 
@@ -110,16 +101,9 @@ for (const g of ['gesturestart', 'gesturechange', 'gestureend']) {
 // Block mitsamt Kommentar — und der Kommentar erklaert `touch-action: none`,
 // also fand die Pruefung ihre eigene Begruendung und war gruen, auch nachdem
 // die Regel geloescht war. Genau die Gegenprobe unten hat das aufgedeckt.
-const css = readFileSync(join(WURZEL, 'src/App.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const canvasBlock = (() => {
-  const i = css.indexOf('.plan-canvas {');
-  if (i < 0) return null;
-  const auf = css.indexOf('{', i);
-  const zu = css.indexOf('}', auf);
-  return auf < 0 || zu < 0 ? null : css.slice(auf + 1, zu);
-})();
-if (canvasBlock === null) {
-  fehler.push('`.plan-canvas` steht nicht mehr in src/App.css — dann misst Regel 3 nichts.');
+const canvasBlock = stilregeln().find((r) => r.selektor === '.plan-canvas')?.rumpf;
+if (canvasBlock === undefined) {
+  fehler.push('`.plan-canvas` steht in keinem Stilblatt mehr — dann misst Regel 3 nichts.');
 } else if (!/touch-action\s*:\s*none/.test(canvasBlock)) {
   fehler.push(
     '`.plan-canvas` hat kein `touch-action: none`. Der Browser nimmt die Pinch-Geste ' +
@@ -133,7 +117,7 @@ if (canvasBlock === null) {
 // <meta> kommt. Die Zeile schuetzte vor nichts und sah aus, als tue sie es —
 // und haette der Browser sie befolgt, haette sie die Einbettung des Planers
 // in die Suite verboten. Echter Schutz braucht den HTTP-Kopf.
-const html = readFileSync(join(WURZEL, 'index.html'), 'utf8');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const metaCsp = /<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html);
 if (!metaCsp) {
   fehler.push('index.html hat keine <meta>-Content-Security-Policy mehr — Regel 4 misst nichts.');

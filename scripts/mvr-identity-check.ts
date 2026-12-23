@@ -36,6 +36,7 @@ import { readFileSync } from 'node:fs';
 import { buildMvr, buildSceneDescription } from '../src/core/mvrExport.ts';
 import { fixtureUuid, gdtfSpecNames, layerUuid, stableUuid } from '../src/core/mvrIdentity.ts';
 import type { PlacedFixture } from '../src/types.ts';
+import { quelltext, samtImporten } from './lib/sources.mjs';
 
 const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -191,18 +192,19 @@ const specsIn = (xml: string): string[] => [...xml.matchAll(/<GDTFSpec>([^<]+)</
 
   // Der Zeitstempel im Archiv haengt nicht an der Uhr. Ohne diese Zusicherung
   // waere die Gleichheit oben ein Zufall zweier Aufrufe in derselben Sekunde.
-  const quelle = lies('../src/core/mvrExport.ts');
-  assert.doesNotMatch(quelle, /const now = new Date\(\)/, 'die Uhr steckt wieder im Archiv');
-  assert.match(quelle, /DOS_EPOCH_DATE/);
-
-  // Und der Zufalls-Erzeuger ist weg.
-  assert.doesNotMatch(quelle, /getRandomValues/, 'der Zufalls-UUID-Erzeuger ist zurueck');
-  assert.doesNotMatch(quelle, /Math\.random/, 'der Zufalls-UUID-Erzeuger ist zurueck');
+  // Gelesen wird auch, was der Export importiert.
+  assert.match(quelltext('mvr'), /DOS_EPOCH_DATE/);
+  for (const { pfad, text } of samtImporten('mvr')) {
+    assert.doesNotMatch(text, /const now = new Date\(\)/, `${pfad}: die Uhr steckt wieder im Archiv`);
+    // Und der Zufalls-Erzeuger ist weg.
+    assert.doesNotMatch(text, /getRandomValues/, `${pfad}: der Zufalls-UUID-Erzeuger ist zurueck`);
+    assert.doesNotMatch(text, /Math\.random/, `${pfad}: der Zufalls-UUID-Erzeuger ist zurueck`);
+  }
 }
 
 // ─── 7. Der Weg ist verdrahtet ─────────────────────────────────────────────
 {
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /buildMvr\(fixtures, trusses, projectName, projectId\)/,
     'der Dialog gibt die Projekt-Kennung nicht mit — dann teilen zwei Projekte ihre Identitaeten');
   assert.match(dialog, /gdtfSpecNames\(/, 'die Kollisionen werden nicht ermittelt');

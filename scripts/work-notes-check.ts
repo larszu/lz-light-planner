@@ -43,6 +43,7 @@ import {
 import { buildMvr } from '../src/core/mvrExport.ts';
 import { toVenueExchange } from '../src/core/venueExchange.ts';
 import type { PlacedFixture, Truss, WorkNote } from '../src/types.ts';
+import { quelltext } from './lib/sources.mjs';
 import { aufDeutsch } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -195,16 +196,16 @@ const note = (id: string, text: string, target: WorkNote['target'], at: string, 
 {
   const lies = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-  const typen = lies('../src/types.ts');
+  const typen = quelltext('datenmodell');
   assert.match(typen, /workNotes\?: WorkNote\[\]/, 'ProjectData traegt die Notizen nicht');
 
-  const dialog = lies('../src/components/ScheduleDialog.tsx');
+  const dialog = quelltext('listen');
   assert.match(dialog, /groupNotes\(/, 'Der Ablauf-Dialog zeigt die Notizen nicht');
   assert.match(dialog, /onAddNote\(/, 'Es gibt keinen Weg, eine Notiz anzulegen');
   assert.match(dialog, /onToggleNote\(/, 'Es gibt keinen Weg, eine Notiz abzuhaken');
 
   // `LightPlanner.tsx` ist nur die Huelle; der Zustand liegt in `App.tsx`.
-  const app = lies('../src/App.tsx');
+  const app = quelltext('app');
   assert.match(app, /const \[workNotes, setWorkNotes\]/, 'App haelt die Notizen nicht');
   assert.match(app, /setWorkNotes\(normalizeWorkNotes\(data\.workNotes\)\)/,
     'Der Lade-Pfad normalisiert die Notizen nicht');

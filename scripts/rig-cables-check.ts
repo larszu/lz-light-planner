@@ -41,7 +41,6 @@
 //     `ci:complete` — an einer Stelle, fuer alle Laeufe.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   cableHeaders, runKindLabel, LENGTH_BASIS_NOTE, NOT_SET, cableGaps as cableGapsVon,
   cableRuns as cableRunsVon, cableTable as cableTableVon, cableTotals
@@ -50,6 +49,7 @@ import { mvrOmissions } from '../src/core/fixtureGroups.ts';
 import { de } from '../src/i18n/de.ts';
 import { CIRCUIT_AMPS, MAINS_VOLTAGE } from '../src/core/powerDistribution.ts';
 import type { PlacedFixture, Truss } from '../src/types.ts';
+import { quellcode } from './lib/sources.mjs';
 import { aufDeutsch, tDe } from './deutsch.ts';
 
 // Der Wortlaut wird an der deutschen Fassung geprueft (#201).
@@ -58,19 +58,6 @@ const KIND_LABEL = { power: runKindLabel('power', tDe), data: runKindLabel('data
 const cableGaps = aufDeutsch(cableGapsVon, 2);
 const cableRuns = aufDeutsch(cableRunsVon, 3);
 const cableTable = aufDeutsch(cableTableVon, 1);
-
-const lies = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8');
-
-/**
- * Quelltext OHNE Kommentare.
- *
- * Ein Waechter, den sein eigener Kommentar zufrieden stellt, prueft nichts:
- * die Begruendung zitiert die Bauform, die sie verbietet.
- */
-const ohneKommentare = (rel: string): string =>
-  lies(rel)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^[ \t]*\/\/.*$/gm, '');
 
 // ── Testrig ────────────────────────────────────────────────────────────────
 // Eine Traverse und vier Leuchten daran — absichtlich in einer anderen
@@ -288,7 +275,7 @@ const lampe = (
 
 // ── 8. Der Weg ist verdrahtet ──────────────────────────────────────────────
 {
-  const dialog = ohneKommentare('../src/components/ScheduleDialog.tsx');
+  const dialog = quellcode('listen');
   assert.match(dialog, /cableRuns\(fixtures, trusses, phaseTemplate, t\)/,
     'der Dialog rechnet die Wege nicht aus dem Plan');
   assert.match(dialog, /cableTotals\(kabelWege\)/, 'die Summen fehlen');

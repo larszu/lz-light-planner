@@ -8,7 +8,7 @@
 //  4. Was nicht bestimmbar ist, bleibt offen statt 0 oder unendlich.
 // ───────────────────────────────────────────────────────────────────────────
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { quelltext } from './lib/sources.mjs';
 import { facePoint, footcandles, luxForExposure, readSubject, stopsOff } from '../src/core/subjectMeter.ts';
 import type { Person, PlacedFixture, StageElement } from '../src/types.ts';
 
@@ -77,7 +77,7 @@ for (const kaputt of [{ aperture: 0 }, { iso: 0 }, { shutter: 0 }, { nd: -1 }]) 
   assert.equal(stopsOff(500, { ...e, ...kaputt }), undefined, JSON.stringify(kaputt));
 }
 // Die Einschraenkung steht in der Oberflaeche.
-const ui = readFileSync(new URL('../src/components/SubjectMeter.tsx', import.meta.url), 'utf8');
+const ui = quelltext('belichtungsmesser');
 assert.match(ui, /walls and flags do not block them here, reflections are not included/);
 
 console.log('OK subject-meter-check: Messpunkt am Kopf, Abstandsquadrat, Verhaeltnis und Blendenstufen stimmen.');

@@ -44,6 +44,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { retime, type OrderActual, type OrderTiming } from '../src/core/retime.ts';
+import { ohneKommentare, samtImporten } from './lib/sources.mjs';
 
 const hier = dirname(fileURLToPath(import.meta.url));
 const lies = (p: string) => readFileSync(join(hier, p), 'utf8');
@@ -182,13 +183,10 @@ const von = (r: ReturnType<typeof retime<Item>>, id: string) => {
   assert.equal(JSON.stringify(eingabe), vorher, 'die Neutaktung hat den Plan umgeschrieben');
   assert.deepEqual(items, show, 'die Neutaktung hat die Eintraege veraendert');
 
-  // Die Quelle sagt es auch: keine Uhr im Modul.
-  const src = lies('../src/core/retime.ts');
-  const code = src
-    .split('\n')
-    .filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z))
-    .join('\n');
-  assert.doesNotMatch(code, /Date\.now\(\)|new Date\(/, 'das Modul hat eine eigene Uhr');
+  // Die Quelle sagt es auch: keine Uhr im Modul und in nichts, was es importiert.
+  for (const { pfad, text } of samtImporten('neutaktung')) {
+    assert.doesNotMatch(ohneKommentare(text), /Date\.now\(\)|new Date\(/, `${pfad}: das Modul hat eine eigene Uhr`);
+  }
 }
 
 // ─── 8. Der Weg ist verdrahtet ─────────────────────────────────────────────

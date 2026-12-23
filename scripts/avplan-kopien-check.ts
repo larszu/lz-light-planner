@@ -25,10 +25,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { SRC as src } from './lib/sources.mjs';
 
-const wurzel = fileURLToPath(new URL('..', import.meta.url));
-const src = join(wurzel, 'src');
+const wurzel = join(src, '..');
 
 interface Manifest {
   paket?: string;

@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { quelltext } from './lib/sources.mjs';
 import { manifestMaengel } from './release-manifest.mjs';
 
 const require = createRequire(import.meta.url);
@@ -256,8 +257,8 @@ for (const [fall, config] of [
   for (const kanal of ['updates:check', 'updates:download', 'updates:install', 'updates:open-release']) {
     assert.ok(main.includes(`ipcMain.handle('${kanal}'`) && preload.includes(`ipcRenderer.invoke('${kanal}'`), `${kanal} ist nicht verbunden`);
   }
-  assert.match(lies('../src/components/menuModel.ts'), /'menu\.updates'/, 'der Menueeintrag fehlt');
-  const app = lies('../src/App.tsx');
+  assert.match(quelltext('menuemodell'), /'menu\.updates'/, 'der Menueeintrag fehlt');
+  const app = quelltext('app');
   assert.match(app, /<UpdateDialog/);
   assert.doesNotMatch(app, /updatesBridge\(\)\?*\.(download|install)/, 'die App laedt oder installiert ohne Dialog');
 

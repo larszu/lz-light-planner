@@ -27,12 +27,7 @@
 // zwei fragt der Lauf ab, und er sagt von sich aus, dass er nur diese zwei
 // kennt. Eine Pruefung, die ihre Grenze verschweigt, ist die gefaehrlichere.
 // ───────────────────────────────────────────────────────────────────────────
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const WURZEL = join(dirname(fileURLToPath(import.meta.url)), '..');
-const STIL = join(WURZEL, 'src/App.css');
+import { alleQuellen, stilregeln, stilrumpf } from './lib/sources.mjs';
 
 /** WCAG 2.2 SC 2.5.8, Stufe AA. Eine Norm mit einer Zahl. */
 const MINDESTHOEHE = 24;
@@ -42,23 +37,13 @@ const MINDESTGRIFF = 18;
 const fehler = [];
 
 // ── 1. Das Stilblatt ──────────────────────────────────────────────────────
-const css = readFileSync(STIL, 'utf8');
-
-const block = (selektor) => {
-  const i = css.indexOf(selektor);
-  if (i < 0) return null;
-  const auf = css.indexOf('{', i);
-  const zu = css.indexOf('}', auf);
-  return auf < 0 || zu < 0 ? null : css.slice(auf + 1, zu);
-};
-
 const px = (rumpf, eigenschaft) => {
   if (!rumpf) return null;
   const m = new RegExp(`${eigenschaft}\\s*:\\s*(\\d+(?:\\.\\d+)?)px`).exec(rumpf);
   return m ? Number(m[1]) : null;
 };
 
-const rumpfElement = block('input[type="range"] {');
+const rumpfElement = stilrumpf('input[type="range"]');
 const hoehe = px(rumpfElement, 'height');
 if (hoehe === null) {
   fehler.push('input[type="range"] hat keine Hoehe in px — dann misst dieser Lauf nichts.');
@@ -70,14 +55,14 @@ if (hoehe === null) {
 }
 
 for (const [name, selektor] of [
-  ['WebKit', 'input[type="range"]::-webkit-slider-thumb {'],
-  ['Firefox', 'input[type="range"]::-moz-range-thumb {'],
+  ['WebKit', 'input[type="range"]::-webkit-slider-thumb'],
+  ['Firefox', 'input[type="range"]::-moz-range-thumb'],
 ]) {
-  const rumpf = block(selektor);
+  const rumpf = stilregeln().find((r) => r.selektor === selektor)?.rumpf;
   if (!rumpf) {
     // Ohne den Firefox-Zweig bleibt es dort beim Standardaussehen, und die
     // Messung stimmte nur in einem Browser.
-    fehler.push(`Der Griff fuer ${name} fehlt (${selektor.replace(' {', '')}).`);
+    fehler.push(`Der Griff fuer ${name} fehlt (${selektor}).`);
     continue;
   }
   const g = px(rumpf, 'width');
@@ -93,21 +78,10 @@ for (const [name, selektor] of [
 // EINEM Regler haengt `style={{ height: 4 }}`. Ein Inline-Stil gewinnt gegen
 // jeden Selektor, und der Regler ist wieder flach — nur faellt es niemandem
 // auf, weil die anderen stimmen.
-const dateien = [];
-const gehe = (d) => {
-  for (const e of readdirSync(d)) {
-    const p = join(d, e);
-    if (statSync(p).isDirectory()) { if (e !== 'node_modules') gehe(p); }
-    else if (/\.tsx?$/.test(e)) dateien.push(p);
-  }
-};
-gehe(join(WURZEL, 'src'));
-
 /** `height: 4`, `height: '4px'` in einem Inline-Stil am Regler. */
 const VERDAECHTIG = /height:\s*'?(\d+)/;
 let geprueft = 0;
-for (const datei of dateien) {
-  const quelle = readFileSync(datei, 'utf8');
+for (const { pfad, text: quelle } of alleQuellen()) {
   // Von jedem `type="range"` das umgebende JSX-Element bis zum `>`.
   for (const m of quelle.matchAll(/<input\b[^>]*type="range"[^>]*>/g)) {
     geprueft += 1;
@@ -117,7 +91,7 @@ for (const datei of dateien) {
     if (Number(treffer[1]) >= MINDESTHOEHE) continue;
     const zeile = quelle.slice(0, m.index).split('\n').length;
     fehler.push(
-      `${datei.replace(WURZEL + '/', '')}:${zeile} — der Regler traegt "${treffer[0]}" und ` +
+      `${pfad}:${zeile} — der Regler traegt "${treffer[0]}" und ` +
         'ueberschreibt damit die Hoehe aus dem Stilblatt.',
     );
   }
