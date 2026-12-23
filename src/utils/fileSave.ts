@@ -104,11 +104,6 @@ export async function downloadBlob(blob: Blob, filename: string): Promise<void> 
   }
 }
 
-/** A data: URL as a file — same three ways. */
-export async function downloadDataUrl(dataUrl: string, filename: string): Promise<void> {
-  await downloadBlob(await (await fetch(dataUrl)).blob(), filename);
-}
-
 /** Open a text file chosen by the user. Returns its name + contents, or null. */
 export async function openTextFile(accept?: AcceptMap): Promise<{ name: string; text: string } | null> {
   const picker = (window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<FileHandleLike[]> }).showOpenFilePicker;

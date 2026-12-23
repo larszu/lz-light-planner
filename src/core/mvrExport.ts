@@ -165,6 +165,18 @@ export function mvrFixtureIds(fixtures: readonly PlacedFixture[]): number[] {
   return channels.map((c) => c ?? (last += 1));
 }
 
+/** Number of fixtures sharing a valid channel (not the number of shared channels).
+ * The MVR export intentionally preserves those channels as duplicate fixture IDs.
+ */
+export function mvrDuplicateChannelCount(fixtures: readonly PlacedFixture[]): number {
+  const counts = new Map<number, number>();
+  for (const fixture of fixtures) {
+    const channel = mvrChannel(fixture);
+    if (channel !== undefined) counts.set(channel, (counts.get(channel) ?? 0) + 1);
+  }
+  return [...counts.values()].reduce((total, count) => total + (count > 1 ? count : 0), 0);
+}
+
 function fixtureXml(
   f: PlacedFixture,
   fid: number,

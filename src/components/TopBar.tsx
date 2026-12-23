@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Icon from './Icon';
 import Signet from './Signet';
 import ThemaSchalter from './ThemaSchalter';
@@ -87,6 +87,7 @@ const TopBar: React.FC<Props> = (p) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState<null | 'render'>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -280,7 +281,7 @@ const TopBar: React.FC<Props> = (p) => {
       {/* Die Kommandopalette — Strg/Cmd+K, ADR-007 Abschnitt 6. Sie liest
           DIESELBE Liste wie die Menueleiste daneben. */}
       <CommandPalette groups={menus} />
-      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog onClose={closeSettings} />}
     </header>
   );
 };

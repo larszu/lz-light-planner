@@ -38,7 +38,7 @@ import {
 } from '../core/labelSheet';
 import { useInventoryStore } from '../inventory/store';
 import { photometricReport, type EvalArea, type PhotometricReport } from '../core/photometrics';
-import { buildMvr } from '../core/mvrExport';
+import { buildMvr, mvrDuplicateChannelCount } from '../core/mvrExport';
 import {
   groupTable, mvrOmissions, resolveGroups, unnamedGroup, type OmissionKind,
 } from '../core/fixtureGroups';
@@ -509,6 +509,7 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
   };
   const gruppen = resolveGroups(fixtureGroups, fixtures, trussLabelOf, t);
   const auslassungen = mvrOmissions(fixtures, trusses, fixtureGroups, workNotes.length);
+  const duplicateChannelCount = mvrDuplicateChannelCount(fixtures);
 
   // BEDARF 144 — zwei Typen, ein Dateiname. „Source/Four" und „Source:Four"
   // fielen beide auf `ETC_Source_Four.gdtf`, und der Importer bekam fuer zwei
@@ -1632,6 +1633,12 @@ const ScheduleDialog: React.FC<Props> = ({ fixtures, trusses, walls, ceilings, a
               daneben genauso verloren, ohne ein Wort. Was fehlt, rechnet jetzt
               `mvrOmissions` aus; diese Liste ist damit kein Kenntnisstand,
               sondern ein Ergebnis. */}
+          {duplicateChannelCount > 0 && (
+            <span className="rig-pill warn">
+              {t('sch.exp.mvrDuplicateChannels', '{n} fixtures share a channel. MVR preserves those duplicate fixture IDs; assign distinct channels if the receiving program needs unique IDs.')
+                .replace('{n}', String(duplicateChannelCount))}
+            </span>
+          )}
           {specKollisionen.length > 0 && (
             <ul className="rig-issues">
               {specKollisionen.map((c) => (
