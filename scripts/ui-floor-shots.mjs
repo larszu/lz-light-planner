@@ -1,4 +1,4 @@
-// Confirms the new floor-finish UI in the real app: switch to Render mode,
+// Shows the new floor-finish UI in the real app: switch to Render mode,
 // open the render-settings popover, and screenshot it.
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';

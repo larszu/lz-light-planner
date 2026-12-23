@@ -426,3 +426,30 @@ jobs:
         run: npm run ci:complete
       - name: Build (inkl. Type-Check)
         run: npm run build
+
+  # Die gebaute App im Browser: oeffnen, speichern, messen, ansehen. Alles
+  # darueber liest Quelltext oder rechnet ohne Oberflaeche; ob die App damit
+  # auch laeuft, sagt nur dieser Lauf.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      # Bewusst nicht in package.json: nur dieser Lauf braucht es. Die feste
+      # Version bringt einen festen Browser mit, sonst aenderten sich die Bilder.
+      - run: npm install --no-save playwright-core@1.61.1
+      - run: npx playwright-core install --with-deps --only-shell chromium
+      - name: Die App im Browser bedienen
+        run: npm run browser:check
+        env:
+          LP_BILDER: ${{ runner.temp }}/browserlauf
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: browserlauf
+          path: ${{ runner.temp }}/browserlauf
+          retention-days: 3

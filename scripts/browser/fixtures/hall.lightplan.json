@@ -384,7 +384,18 @@
    "label": ""
   }
  ],
- "cameras": [],
+ "cameras": [
+  {
+   "id": "top",
+   "x": 5.5,
+   "y": 3,
+   "height": 4.8,
+   "aimX": 5.5,
+   "aimY": 3.01,
+   "fov": 55,
+   "label": "Top"
+  }
+ ],
  "layers": {
   "fixtures": {
    "visible": true,

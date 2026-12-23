@@ -1,4 +1,4 @@
-// Photorealism check (heatmap OFF): does the photo renderer show clear
+// Photorealism shots to look at (heatmap OFF): does the photo renderer show clear
 // brightness falloff from the spots, and are the shadows real? Renders the
 // scene from a few angles that reveal floor light-pools + cast shadows.
 import puppeteer from 'puppeteer-core';

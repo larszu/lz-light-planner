@@ -159,7 +159,18 @@
   }
  ],
  "ceilings": [],
- "cameras": [],
+ "cameras": [
+  {
+   "id": "top",
+   "x": 5.5,
+   "y": 3,
+   "height": 11,
+   "aimX": 5.5,
+   "aimY": 3.01,
+   "fov": 55,
+   "label": "Top"
+  }
+ ],
  "layers": {
   "fixtures": {
    "visible": true,

@@ -1,7 +1,7 @@
-// Verifies the configurable floor / wall finishes in the realistic view.
+// Shows the configurable floor / wall finishes in the realistic view.
 // Renders the harness in photo mode, cycles the floor through its presets and
 // the back wall through a couple of finishes, and writes screenshots.
-// Usage (dev server via `npm run dev`): node scripts/surface-check.mjs [baseURL]
+// Usage (dev server via `npm run dev`): node scripts/surface-shots.mjs [baseURL]
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';
 import { mkdirSync } from 'node:fs';

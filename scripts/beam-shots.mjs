@@ -1,4 +1,4 @@
-// Minimal, fast beam check (3 shots) so the software renderer doesn't time out
+// Minimal, fast beam shots (3) so the software renderer doesn't time out
 // while iterating on the raymarched volumetric beam.
 import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';

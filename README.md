@@ -224,6 +224,17 @@ moves and splits every file in a temporary copy, twice in a row, plants
 violations and expects each script to report them. That takes a few minutes;
 `npm run sources:check -- stamp-check` limits this last part to one script.
 
+**The app in a browser.** `npm run browser:check` builds the app and uses it:
+it opens three sample plans through the menu, saves them again and compares
+every field, reads the lux value under the pointer in 2D and in 3D, and compares
+pictures of the 2D plan, the 3D view and the render mode with
+`scripts/browser/soll/`. Any message in the console and any request to the
+network fails the run. It has its own job in CI. The reference pictures come
+from there: after an intended change, download the `browserlauf` attachment of
+the failed job, look at the pictures and copy its `soll` folder. Locally the
+script says which browser it needs. The scripts called `*-shots.mjs` only take
+pictures to look at; they check nothing.
+
 **App icon and logo.** The icon family lives in
 [larszu/lz-icons](https://github.com/larszu/lz-icons) — `build/icon.*`,
 `public/favicon.*`, `public/apple-touch-icon.png` and `public/icon*.png` are
