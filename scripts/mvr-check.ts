@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import type { Fixture, PlacedFixture } from '../src/types.ts';
 import { aimFromPanTilt } from '../src/core/dmxLive.ts';
-import { buildMvr, buildSceneDescription } from '../src/core/mvrExport.ts';
+import { buildMvr, buildSceneDescription, mvrDuplicateChannelCount } from '../src/core/mvrExport.ts';
 
 const mkType = (id: string, name: string): Fixture => ({
   id, name, manufacturer: 'ETC',
@@ -37,6 +37,12 @@ const fixtures = [
 ];
 
 const xml = buildSceneDescription(fixtures, [], 'Testplan');
+assert.equal(mvrDuplicateChannelCount(fixtures), 0);
+const shared = [place('d1', s4, 7), place('d2', fresnel, 7), place('d3', s4, 7), place('d4', s4, 9), place('d5', fresnel, 9), place('single', s4, 3), place('bad1', s4, -1), place('bad2', s4, -1)];
+assert.equal(mvrDuplicateChannelCount(shared), 5, 'count every fixture in a valid duplicate channel group, not groups or invalid channels');
+const sharedXml = buildSceneDescription(shared, [], 'Duplicate channels');
+assert.deepEqual([...sharedXml.matchAll(/<FixtureIDNumeric>(\d+)<\/FixtureIDNumeric>/g)].map((m) => Number(m[1])), [7, 7, 7, 9, 9, 3, 10, 11], 'preserve duplicate exported IDs and assign free IDs to invalid channels');
+
 
 const typeIds = [...xml.matchAll(/<FixtureTypeId>(\d+)<\/FixtureTypeId>/g)].map((m) => Number(m[1]));
 assert.equal(typeIds.length, 3, 'drei Fixtures → drei FixtureTypeId-Eintraege');

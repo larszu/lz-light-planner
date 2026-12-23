@@ -901,6 +901,7 @@ export const de: Record<string, string> = {
     'Lampen mit Position, Fokus & Patch im offenen MVR-Format, für Visualisierer, CAD-Programme und Pulte.',
   'sch.exp.mvrTurned':
     'Ältere Exporte zeigten die Bühne spiegelverkehrt und kippten den Fuß der Moving Heads. Hast du so eine Datei schon importiert, springen die Lampen beim erneuten Import an die richtige Stelle.',
+  'sch.exp.mvrDuplicateChannels': '{n} Lampen mit doppeltem Kanal. MVR übernimmt die doppelten Fixture-IDs. Vergib unterschiedliche Kanäle, wenn das Zielprogramm eindeutige IDs benötigt.',
   'sch.exp.omit.addresses': 'Lampe(n) ohne DMX-Adresse',
   'sch.exp.omit.badAddresses': 'Lampe(n) mit einer Adresse, die nicht in die Datei passt',
   'sch.exp.omit.badChannels': 'Lampe(n) mit einem Kanal, der nicht in die Datei passt',

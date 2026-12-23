@@ -65,6 +65,5 @@ export function jpegToPdfBlob(
   return new Blob(chunks as BlobPart[], { type: 'application/pdf' });
 }
 
-// Eine Datei dem Nutzer geben steht in utils/fileSave.ts (`downloadBlob`,
-// `downloadDataUrl`): Browser, Electron und iPhone-App an einer Stelle. Hier
+// Eine Datei dem Nutzer geben steht in utils/fileSave.ts (`downloadBlob`): Browser, Electron und iPhone-App an einer Stelle. Hier
 // standen zwei Kopien, die niemand mehr aufrief.
