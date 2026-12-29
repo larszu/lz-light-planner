@@ -2,6 +2,8 @@
 
 <h1 align="center">LZ Light Planner</h1>
 
+[Product page](https://light-planner.zumpelars.de/en/) · [Downloads](https://light-planner.zumpelars.de/en/#product-status) · Free to use.
+
 <p align="center">
   A quick lighting sketch — without paper
 </p>
